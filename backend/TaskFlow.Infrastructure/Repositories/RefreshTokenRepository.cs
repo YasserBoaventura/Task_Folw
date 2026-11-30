@@ -13,8 +13,7 @@ public class RefreshTokenRepository: IRefreshTokenRepository{
         _context = context;  
     }
   
-    public async Task<RefreshToken?> GetByTokenHashAsync(string tokenHash)
-    {
+    public async Task<RefreshToken?> GetByTokenHashAsync(string tokenHash){  
         return await _context.refreshTokens
             .Include(x => x.User)
             .FirstOrDefaultAsync(x => x.TokenHash == tokenHash);

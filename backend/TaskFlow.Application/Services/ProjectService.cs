@@ -12,7 +12,7 @@ namespace TaskFlow.Application.Services;
 public sealed class ProjectService : IProjectService{
 
     private readonly IProjectRepository _projectRepository;
-
+    
     public ProjectService(IProjectRepository projectRepository){
         _projectRepository = projectRepository;
     }
@@ -64,7 +64,7 @@ public sealed class ProjectService : IProjectService{
             .Select(project => MapToResponse(project, userId))
             .ToList();
     }
-  
+     
  public async Task<ProjectResponse> GetByIdAsync(
     Guid projectId,
     Guid userId,
@@ -116,8 +116,7 @@ public sealed class ProjectService : IProjectService{
     public async Task ArchiveAsync(
         Guid projectId,
         Guid userId,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default){ 
 
         var project = await GetProjectOrThrowAsync(
             projectId,
@@ -125,13 +124,12 @@ public sealed class ProjectService : IProjectService{
             
             if(project is null)
             throw new ProjectNotFoundException(); 
-          
 
         EnsureOwnerOrAdmin(project, userId);
-
+  
         if (project.IsArchived)
             throw new InvalidOperationException(
-                "O projeto já está arquivado.");
+                "O projeto já está arquivado.");  
 
         project.IsArchived = true;
         project.UpdatedAt = DateTimeOffset.UtcNow;
@@ -140,6 +138,30 @@ public sealed class ProjectService : IProjectService{
             cancellationToken);
     }
 
+ public async Task UnchiveAsync(
+        Guid projectId,
+        Guid userId,
+        CancellationToken cancellationToken = default){ 
+
+        var project = await GetProjectOrThrowAsync(
+            projectId,
+            cancellationToken);
+            
+            if(project is null)
+            throw new ProjectNotFoundException(); 
+
+        EnsureOwnerOrAdmin(project, userId);
+  
+        if (!project.IsArchived)
+            throw new InvalidOperationException(
+                "O projeto já está desarquivado.");  
+
+        project.IsArchived = false; 
+        project.UpdatedAt = DateTimeOffset.UtcNow;
+
+        await _projectRepository.SaveChangesAsync(
+            cancellationToken);
+    }
  private async Task<Project> GetProjectOrThrowAsync(
     Guid projectId,
     CancellationToken cancellationToken)
@@ -155,8 +177,7 @@ public sealed class ProjectService : IProjectService{
 }
     private static void EnsureMembership(
         Project project,
-        Guid userId)
-    {
+        Guid userId){  
         var isMember = project.Members.Any(
             member => member.UserId == userId);
 
@@ -166,7 +187,7 @@ public sealed class ProjectService : IProjectService{
 
     private static void EnsureOwnerOrAdmin(
         Project project,
-        Guid userId)
+        Guid userId)   
     {
         var membership = project.Members.FirstOrDefault(
             member => member.UserId == userId);

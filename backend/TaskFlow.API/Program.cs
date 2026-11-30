@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
+using System.Text.Json.Serialization;
 using TaskFlow.API.Exceptions.Handler;
 using TaskFlow.Application.Options;
 using TaskFlow.Infrastructure;
@@ -13,6 +14,7 @@ builder.Services.AddApplication();
 
 // Infrastructure: MySQL, DbContext e Identity
 builder.Services.AddInfrastructure(builder.Configuration);
+
 
 // Global Exception Handler
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
@@ -68,8 +70,15 @@ builder.Services
 builder.Services.AddAuthorization();
 
 // Controllers
-builder.Services.AddControllers();
 
+builder.Services
+    .AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(
+            new JsonStringEnumConverter()
+        );
+    });
 // OpenAPI
 builder.Services.AddOpenApi();
 
