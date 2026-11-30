@@ -20,6 +20,7 @@ public static IServiceCollection AddApplication(
         services.AddScoped<IAuthService, AuthService>();
         //project
         services.AddScoped<IProjectService, ProjectService>();
+        services.AddScoped<IProjectMemberService, ProjectMemberService>();
         return services;
     }
     public static IServiceCollection AddInfrastructure(
@@ -34,6 +35,9 @@ public static IServiceCollection AddApplication(
         var serverVersion =
             new MySqlServerVersion(new Version(8, 0, 0));
 
+       //projectMember 
+        services.AddScoped<IProjectMemberRepository, ProjectMemberRepository>();
+        services.AddScoped<IUserRepository, UserRepository>();
        //refreshToken
        services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
        //projects   

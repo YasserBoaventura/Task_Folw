@@ -82,17 +82,11 @@ public sealed class ProjectsController : ControllerBase{
 
         return Ok(project);
     }
-
- 
-    
-
     // PATCH: api/projects/{id}/archive
-    [HttpPatch("{id:guid}/archive")]
-    [Authorize(Roles = "Owner,Admin")]
+    [HttpPatch("{id:guid}/archive")]   
     public async Task<IActionResult> Archive(
         Guid id,
-        CancellationToken cancellationToken)
-    {
+        CancellationToken cancellationToken){  
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 
@@ -104,6 +98,20 @@ public sealed class ProjectsController : ControllerBase{
         return NoContent();
     }
 
+ [HttpPatch("{id:guid}/unarchive")]          
+    public async Task<IActionResult> UnArchive(
+        Guid id,
+        CancellationToken cancellationToken){  
+        if (!TryGetUserId(out var userId))  
+            return Unauthorized();
+
+        await _projectService.UnchiveAsync( 
+            id,
+            userId,
+            cancellationToken);
+
+        return NoContent();
+    }
     private bool TryGetUserId(out Guid userId){ 
         var userIdValue = User.FindFirstValue(
             ClaimTypes.NameIdentifier);

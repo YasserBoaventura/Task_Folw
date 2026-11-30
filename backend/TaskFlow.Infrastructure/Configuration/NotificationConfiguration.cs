@@ -9,8 +9,7 @@ namespace TaskFlow.Infrastructure.Configuration;
 public class NotificationConfiguration
     : IEntityTypeConfiguration<Notification>
 {
-    public void Configure(EntityTypeBuilder<Notification> builder)
-    {
+    public void Configure(EntityTypeBuilder<Notification> builder){ 
         builder.ToTable("Notifications");
 
         builder.HasKey(x => x.Id);

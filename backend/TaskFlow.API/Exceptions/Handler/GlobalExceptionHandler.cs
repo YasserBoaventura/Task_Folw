@@ -5,13 +5,11 @@ using TaskFlow.Application.Exceptions;
 
 namespace TaskFlow.API.Exceptions.Handler;
 
-public sealed class GlobalExceptionHandler : IExceptionHandler
-{
+public sealed class GlobalExceptionHandler : IExceptionHandler{ 
     private readonly ILogger<GlobalExceptionHandler> _logger;
 
     public GlobalExceptionHandler(
-        ILogger<GlobalExceptionHandler> logger)
-    {
+        ILogger<GlobalExceptionHandler> logger){ 
         _logger = logger;
     }
 
@@ -27,9 +25,15 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
             ProjectForbiddenException =>
                 (403, "Não tens permissão para realizar esta operação."),
 
-            ArgumentException =>
+            ArgumentException => 
                 (400, exception.Message),
 
+  ProjectMemberAlreadyExistsException => 
+                (StatusCodes.Status409Conflict, "Este utilizador já é membro do projeto."),
+
+    UserNotFoundException =>
+    (StatusCodes.Status404NotFound, "O utilizador não foi encontrado."), 
+    
             InvalidOperationException =>
                 (400, exception.Message),
 

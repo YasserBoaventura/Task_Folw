@@ -29,6 +29,10 @@ public interface IProjectService{
         Guid projectId,
         Guid userId,
         CancellationToken cancellationToken = default);
+
+         Task UnchiveAsync(Guid projectId,
+        Guid userId,
+        CancellationToken cancellationToken = default); 
 }
 
 

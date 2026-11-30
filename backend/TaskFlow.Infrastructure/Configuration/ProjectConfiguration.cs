@@ -7,8 +7,7 @@ namespace TaskFlow.Infrastructure.Configuration;
 
 
 public class ProjectConfiguration : IEntityTypeConfiguration<Project>{   
-    public void Configure(EntityTypeBuilder<Project> builder)
-    {
+    public void Configure(EntityTypeBuilder<Project> builder){  
         builder.ToTable("Projects");
 
         builder.HasKey(x => x.Id);
