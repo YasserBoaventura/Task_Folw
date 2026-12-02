@@ -138,10 +138,7 @@ public sealed class ProjectService : IProjectService{
             cancellationToken);
     }
 
- public async Task UnchiveAsync(
-        Guid projectId,
-        Guid userId,
-        CancellationToken cancellationToken = default){ 
+ public async Task UnchiveAsync(Guid projectId, Guid userId, CancellationToken cancellationToken = default){ 
 
         var project = await GetProjectOrThrowAsync(
             projectId,

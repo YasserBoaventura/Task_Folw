@@ -21,12 +21,12 @@ public static IServiceCollection AddApplication(
         //project
         services.AddScoped<IProjectService, ProjectService>();
         services.AddScoped<IProjectMemberService, ProjectMemberService>();
+        services.AddScoped<ITaskService, TaskService>();
         return services;
     }
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
-        IConfiguration configuration)
-    {
+        IConfiguration configuration){  
         var connectionString =
             configuration.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException(
@@ -42,6 +42,7 @@ public static IServiceCollection AddApplication(
        services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
        //projects   
         services.AddScoped<IProjectRepository, ProjectRepository>();
+        services.AddScoped<ITaskRepository, TaskRepository>();
         services.AddDbContext<ApplicationDbContext>(options =>
         {
             options.UseMySql(connectionString, serverVersion);

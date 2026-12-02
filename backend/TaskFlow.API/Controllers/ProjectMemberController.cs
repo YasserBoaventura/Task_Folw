@@ -18,7 +18,7 @@ public class ProjectMemberController: ControllerBase{
           _projectMemberService = projectMemberService;
       }
 
-    [HttpPost]
+    [HttpPost] 
     public async Task<ActionResult<ProjectMemberResponse>> AddMember(Guid projectId,[FromBody] AddProjectMemberRequest request,
        CancellationToken cancellationToken) {
 
