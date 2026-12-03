@@ -9,7 +9,6 @@ namespace TaskFlow.Infrastructure.Repositories;
 public sealed class ProjectMemberRepository: IProjectMemberRepository{
 
     private readonly ApplicationDbContext _context;
-
     public ProjectMemberRepository(ApplicationDbContext context){ 
         _context = context;
     }

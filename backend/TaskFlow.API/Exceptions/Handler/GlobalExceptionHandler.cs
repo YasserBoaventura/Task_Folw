@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Diagnostics;
 using TaskFlow.API.Exceptions.Response;
 using TaskFlow.Application.Exceptions;
+using TaskFlow.Application.Exceptions.Tasks;
 
 namespace TaskFlow.API.Exceptions.Handler;
 
@@ -19,7 +20,17 @@ public sealed class GlobalExceptionHandler : IExceptionHandler{
         CancellationToken cancellationToken){  
         var (statusCode, message) = exception switch
         {
-            ProjectNotFoundException =>
+
+                
+        TaskNotFoundException =>
+        (404, "A tarefa solicitada não existe."),
+
+        TaskForbiddenException =>
+        (403, "Não tens permissão para realizar esta operação."),
+
+        TaskAssignmentException =>
+        (400, "O utilizador indicado não pertence a este projeto."),
+                ProjectNotFoundException =>
                 (404, "Projeto não encontrado."),
 
             ProjectForbiddenException =>

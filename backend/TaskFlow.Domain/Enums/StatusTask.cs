@@ -1,7 +1,6 @@
 namespace TaskFlow.Domain.Enums;
 
-public enum StatusTask
-{
+public enum StatusTask{  
 
      ToDo,
     InProgress,
