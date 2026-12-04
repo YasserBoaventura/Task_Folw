@@ -13,10 +13,7 @@ public sealed class TaskRepository  :ITaskRepository  {
         _context = context;
     }
 
-    public async Task<Project?> GetProjectAsync(
-        Guid projectId,
-        CancellationToken cancellationToken)
-    {
+    public async Task<Project?> GetProjectAsync(Guid projectId,CancellationToken cancellationToken){
         return await _context.Projects
             .Include(p => p.Members)
             .FirstOrDefaultAsync(
@@ -39,7 +36,7 @@ public sealed class TaskRepository  :ITaskRepository  {
             .Where(t => t.ProjectId == projectId)
             .OrderBy(t => t.Position)
             .ToListAsync(cancellationToken);
-    }
+    } 
 
     public async Task<int> GetNextPositionAsync(
         Guid projectId,

@@ -31,7 +31,7 @@ public sealed class AuthController : ControllerBase{
     } 
     
     [HttpPost("login")]
-    [AllowAnonymous]
+    [AllowAnonymous]   
     public async Task<IActionResult> Login(LoginRequest request){
         try{  
             var response = await _authService.LoginAsync(request);

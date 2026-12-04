@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Diagnostics;
 using TaskFlow.API.Exceptions.Response;
 using TaskFlow.Application.Exceptions;
+using TaskFlow.Application.Exceptions.Coments;
 using TaskFlow.Application.Exceptions.Tasks;
 
 namespace TaskFlow.API.Exceptions.Handler;
@@ -21,7 +22,16 @@ public sealed class GlobalExceptionHandler : IExceptionHandler{
         var (statusCode, message) = exception switch
         {
 
-                
+
+        CommentNotFoundException =>
+            (404, "O comentário solicitado não existe."),
+
+        CommentForbiddenException =>
+            (403, "Não tens permissão para realizar esta operação."),
+
+        InvalidCommentException =>
+            (400, "O conteúdo do comentário não pode estar vazio."),
+                        
         TaskNotFoundException =>
         (404, "A tarefa solicitada não existe."),
 
