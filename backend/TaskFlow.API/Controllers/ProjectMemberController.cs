@@ -8,8 +8,8 @@ using TaskFlow.Application.Interfaces.Services;
 namespace TaskFlow.API.Controllers;
 [ApiController]
 [Route("api/projects/{projectId:guid}/members")]
-[Authorize]
-public class ProjectMemberController: ControllerBase{
+[Authorize] 
+public sealed class ProjectMemberController: ControllerBase{
 
     private readonly IProjectMemberService _projectMemberService;
 

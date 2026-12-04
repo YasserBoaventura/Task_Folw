@@ -38,7 +38,7 @@ public class AuthService : IAuthService{
                 "Já existe uma conta com este email.");
 
         var user = new ApplicationUser 
-        { 
+        {  
             UserName = email,
             Email = email,
             FullName = request.FullName.Trim(),

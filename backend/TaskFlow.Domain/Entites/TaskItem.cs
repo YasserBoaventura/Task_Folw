@@ -7,9 +7,6 @@ namespace TaskFlow.Domain.Entites;
 
 public class TaskItem: BaseEntity{
 
-
-
-
     public Guid ProjectId { get; set; }
 
     public Guid CreatedById { get; set; }

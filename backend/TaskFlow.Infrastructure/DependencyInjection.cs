@@ -19,6 +19,7 @@ public static IServiceCollection AddApplication(
     {  //auth
         services.AddScoped<IAuthService, AuthService>();
         //project
+        services.AddScoped<ICommentService, CommentService>();
         services.AddScoped<IProjectService, ProjectService>();
         services.AddScoped<IProjectMemberService, ProjectMemberService>();
         services.AddScoped<ITaskService, TaskService>();
@@ -38,6 +39,7 @@ public static IServiceCollection AddApplication(
        //projectMember 
         services.AddScoped<IProjectMemberRepository, ProjectMemberRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
+         services.AddScoped<ICommentRepository, CommentRepository>();  
        //refreshToken
        services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
        //projects   
