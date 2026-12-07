@@ -14,8 +14,7 @@ public sealed class AuthController : ControllerBase{
    
   public AuthController(IAuthService authService){
     _authService = authService;
-    
-  }
+   }   
 
     [HttpPost("register")]
     [AllowAnonymous]

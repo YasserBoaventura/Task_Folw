@@ -6,8 +6,8 @@ using TaskFlow.Infrastructure.Data;
 
 namespace TaskFlow.Infrastructure.Repositories;
 
-public class RefreshTokenRepository: IRefreshTokenRepository{ 
-    private readonly ApplicationDbContext _context;
+public sealed class RefreshTokenRepository: IRefreshTokenRepository{ 
+    private readonly ApplicationDbContext _context;  
 
     public RefreshTokenRepository(ApplicationDbContext context) {
         _context = context;   

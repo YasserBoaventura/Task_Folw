@@ -1,4 +1,5 @@
 using System;
+using TaskFlow.Application.DTOs.Notifications;
 using TaskFlow.Application.DTOs.Tasks;
 using TaskFlow.Application.Exceptions;
 using TaskFlow.Application.Exceptions.Tasks;
@@ -12,17 +13,15 @@ namespace TaskFlow.Application.Services;
 public sealed class TaskService : ITaskService{
 
     private readonly ITaskRepository _taskRepository;
+    private readonly INotificationService _notificationService;
 
-    public TaskService(ITaskRepository taskRepository)
-{
+  
+    public TaskService(ITaskRepository taskRepository, INotificationService notificationService){ 
         _taskRepository = taskRepository;
+        _notificationService = notificationService;
     }
 
-    public async Task<TaskResponse> CreateAsync(
-        Guid projectId,
-        Guid userId,
-        CreateTaskRequest request,
-        CancellationToken cancellationToken){  
+    public async Task<TaskResponse> CreateAsync(Guid projectId,Guid userId,CreateTaskRequest request, CancellationToken cancellationToken){  
         var project = await GetProjectAsync(projectId, cancellationToken);
 
         var membership = GetMembership(project, userId);
@@ -32,6 +31,7 @@ public sealed class TaskService : ITaskService{
                 "Não é possível criar tarefas num projeto arquivado.");
 
         ValidateDates(request.StartDate, request.DueDate);
+
 
         if (request.AssignedToId.HasValue &&
             !project.Members.Any(m =>
@@ -58,6 +58,19 @@ public sealed class TaskService : ITaskService{
 
         await _taskRepository.AddAsync(task, cancellationToken);
         await _taskRepository.SaveChangesAsync(cancellationToken);
+
+      //send notification  user atributed to the task
+        if (request.AssignedToId.HasValue){  
+         await _notificationService.CreateAsync(
+        new CreateNotificationRequest{
+            UserId = request.AssignedToId.Value,
+            Title = "Nova tarefa atribuída",
+            Message = $"Foi-te atribuída a tarefa: {request.Title}.",
+            Type = NotificationType.TaskAssigned,
+            SendEmail = true
+        },
+        cancellationToken);
+}
 
         return MapToResponse(task);
     }

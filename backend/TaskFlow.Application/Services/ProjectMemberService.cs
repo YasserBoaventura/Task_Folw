@@ -1,4 +1,5 @@
 using System;
+using TaskFlow.Application.DTOs.Notifications;
 using TaskFlow.Application.DTOs.Projects.Members;
 using TaskFlow.Application.Exceptions;
 using TaskFlow.Application.Interfaces.Repository;
@@ -13,14 +14,17 @@ public sealed class ProjectMemberService : IProjectMemberService{
     private readonly IProjectRepository _projectRepository;
     private readonly IProjectMemberRepository _projectMemberRepository;
     private readonly IUserRepository _userRepository;
+    private readonly INotificationService _notificationService;  
 
     public ProjectMemberService(
         IProjectRepository projectRepository,
         IProjectMemberRepository projectMemberRepository,
-        IUserRepository userRepository){ 
+        IUserRepository userRepository,
+        INotificationService notificationService){ 
         _projectRepository = projectRepository;
         _projectMemberRepository = projectMemberRepository;
         _userRepository = userRepository;
+        _notificationService = notificationService;
     }
 
     public async Task<ProjectMemberResponse> AddMemberAsync(Guid projectId,Guid requesterId,
@@ -90,8 +94,17 @@ public sealed class ProjectMemberService : IProjectMemberService{
 
         await _projectMemberRepository.SaveChangesAsync(
             cancellationToken);
-
-    
+      //send notification to the new member 
+            await _notificationService.CreateAsync(
+                new CreateNotificationRequest{ 
+                    UserId = membership.UserId, 
+                    Title = "Adicionado a um projeto",
+                    Message = $"Foste adicionado ao projeto {project.Name}.",
+                    Type = NotificationType.ProjectMemberAdded,
+                    SendEmail = true
+                }, 
+                cancellationToken);
+                
         return new ProjectMemberResponse{ 
             UserId = user.Id,
             FullName = user.FullName,

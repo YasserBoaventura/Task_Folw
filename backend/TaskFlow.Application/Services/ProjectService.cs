@@ -12,9 +12,11 @@ namespace TaskFlow.Application.Services;
 public sealed class ProjectService : IProjectService{
 
     private readonly IProjectRepository _projectRepository;
-    
-    public ProjectService(IProjectRepository projectRepository){
+
+    private readonly INotificationService _notificationService; 
+    public ProjectService(IProjectRepository projectRepository, INotificationService notificationService){
         _projectRepository = projectRepository;
+        _notificationService = notificationService;
     }
 
     public async Task<ProjectResponse> CreateAsync(
