@@ -18,9 +18,9 @@ public sealed class AuthController : ControllerBase{
 
     [HttpPost("register")]
     [AllowAnonymous]
-    public async Task<IActionResult> Register(RegisterRequest request){ 
+    public async Task<IActionResult> Register(RegisterRequest request, CancellationToken cancellationToken){ 
         try{ 
-            var response = await _authService.RegisterAsync(request);
+            var response = await _authService.RegisterAsync(request, cancellationToken);
 
             return Ok(response);
         }

@@ -61,25 +61,21 @@ public sealed class TaskService : ITaskService{
 
       //send notification  user atributed to the task
         if (request.AssignedToId.HasValue){  
-         await _notificationService.CreateAsync(
-        new CreateNotificationRequest{
-            UserId = request.AssignedToId.Value,
-            Title = "Nova tarefa atribuída",
-            Message = $"Foi-te atribuída a tarefa: {request.Title}.",
-            Type = NotificationType.TaskAssigned,
-            SendEmail = true
-        },
-        cancellationToken);
+          await NotifyUserAsync(
+           request.AssignedToId.Value,
+             "Nova tarefa atribuída",
+            $"Foi-te atribuída a tarefa: {request.Title}.",
+            NotificationType.TaskAssigned,
+           cancellationToken);
+
 }
 
         return MapToResponse(task);
     }
 
-    public async Task<List<TaskResponse>> GetByProjectAsync(
-        Guid projectId,
-        Guid userId,
-        CancellationToken cancellationToken)
-    {
+    public async Task<List<TaskResponse>> GetByProjectAsync(Guid projectId,Guid userId,
+        CancellationToken cancellationToken){
+
         var project = await GetProjectAsync(projectId, cancellationToken);
 
         GetMembership(project, userId);
@@ -126,12 +122,25 @@ public sealed class TaskService : ITaskService{
         task.DueDate = request.DueDate;
 
         await _taskRepository.SaveChangesAsync(cancellationToken);
+        // Notifica o responsável pela tarefa.
+        if (task.AssignedToId.HasValue &&
+            task.AssignedToId.Value != userId)
+        {
+            await NotifyUserAsync(
+                task.AssignedToId.Value,
+                "Tarefa actualizada",
+                $"A tarefa '{task.Title}' foi actualizada.",
+                NotificationType.TaskUpdated,
+                cancellationToken);
+        }
 
         return MapToResponse(task);
     }
+    
 
-    public async Task DeleteAsync(Guid projectId,Guid taskId,Guid userId, CancellationToken cancellationToken){
-
+    public async Task DeleteAsync(Guid projectId,Guid taskId,Guid userId,
+        CancellationToken cancellationToken)
+    {
         var project = await GetProjectAsync(projectId, cancellationToken);
 
         var membership = GetMembership(project, userId);
@@ -142,9 +151,32 @@ public sealed class TaskService : ITaskService{
         EnsureCanManageTask(task, membership, userId);
         EnsureProjectNotArchived(project);
 
+        var title = task.Title;
+        var recipients = new HashSet<Guid>();
+       
+        if (task.CreatedById != userId)
+            recipients.Add(task.CreatedById);
+
+        if (task.AssignedToId.HasValue &&
+            task.AssignedToId.Value != userId)
+        {
+            recipients.Add(task.AssignedToId.Value);
+        }
+
         _taskRepository.Delete(task);
 
         await _taskRepository.SaveChangesAsync(cancellationToken);
+
+        foreach (var recipientId in recipients)
+        { 
+                Console.WriteLine($"Sending notification to: {recipientId}");
+            await NotifyUserAsync(
+                recipientId,
+                "Tarefa eliminada",
+                $"A tarefa '{title}' foi eliminada do projeto.",
+                NotificationType.TaskDeleted,
+                cancellationToken);
+        }
     }
 
     public async Task<TaskResponse> UpdateStatusAsync(
@@ -168,70 +200,126 @@ public sealed class TaskService : ITaskService{
 
         await _taskRepository.SaveChangesAsync(cancellationToken);
 
+        var recipients = new HashSet<Guid>();
+
+            if (task.CreatedById != userId)
+                recipients.Add(task.CreatedById);
+
+            if (task.AssignedToId.HasValue &&
+                task.AssignedToId.Value != userId)
+            {
+                recipients.Add(task.AssignedToId.Value);
+            }
+
+            foreach (var recipientId in recipients)
+            {
+                await NotifyUserAsync(
+                    recipientId,
+                    "Estado da tarefa alterado",
+                    $"O estado da tarefa '{task.Title}' foi alterado para {task.Status}.",
+                    NotificationType.TaskStatusChanged,
+                    cancellationToken);
+            }
+
         return MapToResponse(task);
     }
 
-    public async Task<TaskResponse> AssignAsync(
-        Guid projectId,
-        Guid taskId,
-        Guid userId,
+   public async Task<TaskResponse> AssignAsync(Guid projectId,Guid taskId,Guid userId,
         AssignTaskRequest request,
         CancellationToken cancellationToken)
     {
-        var project = await GetProjectAsync(projectId, cancellationToken);
 
-        var membership = GetMembership(project, userId);
+    var project = await GetProjectAsync(projectId, cancellationToken);
 
-        if (membership.Role == ProjectRole.Member)
-            throw new TaskForbiddenException();
+    var membership = GetMembership(project, userId);
 
-        EnsureProjectNotArchived(project);
+    if (membership.Role == ProjectRole.Member)
+        throw new TaskForbiddenException();
 
-        var task = await GetTaskAsync(
-            projectId, taskId, cancellationToken);
+    EnsureProjectNotArchived(project);
 
-        if (request.AssignedToId.HasValue &&
-            !project.Members.Any(m =>
-                m.UserId == request.AssignedToId.Value))
-        {
-            throw new TaskAssignmentException();
-        }
+    var task = await GetTaskAsync(
+        projectId, taskId, cancellationToken);
 
-        task.AssignedToId = request.AssignedToId;
-
-        await _taskRepository.SaveChangesAsync(cancellationToken);
-
-        return MapToResponse(task);
+    if (request.AssignedToId.HasValue &&
+        !project.Members.Any(m =>
+            m.UserId == request.AssignedToId.Value))
+    {
+        throw new TaskAssignmentException();
     }
 
+    var previousAssigneeId = task.AssignedToId;
+    var newAssigneeId = request.AssignedToId;
+
+    // Evita notificações se não houve alteração.
+    if (previousAssigneeId == newAssigneeId)
+        return MapToResponse(task);
+
+    task.AssignedToId = newAssigneeId;
+
+    await _taskRepository.SaveChangesAsync(cancellationToken);
+
+    // Notifica o responsável anterior.
+    if (previousAssigneeId.HasValue &&
+        previousAssigneeId.Value != userId)
+    {
+        await NotifyUserAsync(
+            previousAssigneeId.Value,
+            "Atribuição de tarefa alterada",
+            $"A tarefa '{task.Title}' deixou de estar atribuída a ti.",
+            NotificationType.TaskUpdated,
+            cancellationToken);
+    }
+
+    // Notifica o novo responsável.
+    if (newAssigneeId.HasValue &&
+        newAssigneeId.Value != userId)
+    {
+        await NotifyUserAsync(
+            newAssigneeId.Value,
+            "Nova tarefa atribuída",
+            $"Foi-te atribuída a tarefa: {task.Title}.",
+            NotificationType.TaskAssigned,
+            cancellationToken);
+    }
+
+    return MapToResponse(task);
+}
     private async Task<Project> GetProjectAsync( Guid projectId, CancellationToken cancellationToken){ 
         return await _taskRepository.GetProjectAsync(
             projectId, cancellationToken)
             ?? throw new ProjectNotFoundException();
     }
 
-    private async Task<TaskItem> GetTaskAsync(
-        Guid projectId,
-        Guid taskId,
-        CancellationToken cancellationToken)
-    {
+        private async Task NotifyUserAsync(Guid userId,string title,string message,NotificationType type,
+            CancellationToken cancellationToken){
+
+        await _notificationService.CreateAsync(
+            new CreateNotificationRequest
+            {
+                UserId = userId,
+                Title = title,
+                Message = message,
+                Type = type,
+                SendEmail = true
+            },
+            cancellationToken);
+        }
+    private async Task<TaskItem> GetTaskAsync(Guid projectId,Guid taskId,
+        CancellationToken cancellationToken){
+
         return await _taskRepository.GetByIdAsync(
             projectId, taskId, cancellationToken)
             ?? throw new TaskNotFoundException();
     }
 
-    private static ProjectMember GetMembership(
-        Project project,
-        Guid userId)
+    private static ProjectMember GetMembership(Project project,Guid userId)
     {
         return project.Members.FirstOrDefault(m => m.UserId == userId)
             ?? throw new ProjectForbiddenException();
     }
 
-    private static void EnsureCanManageTask(
-        TaskItem task,
-        ProjectMember membership,
-        Guid userId)
+    private static void EnsureCanManageTask(TaskItem task,ProjectMember membership,Guid userId)
     {
         if (membership.Role == ProjectRole.Owner ||
             membership.Role == ProjectRole.Admin)
@@ -244,16 +332,13 @@ public sealed class TaskService : ITaskService{
         }
     }
 
-    private static void EnsureProjectNotArchived(Project project)
-    {
+    private static void EnsureProjectNotArchived(Project project){
         if (project.IsArchived)
             throw new InvalidOperationException(
                 "Não é possível alterar tarefas de um projeto arquivado.");
     }
 
-    private static void ValidateDates(
-        DateOnly? startDate,
-        DateOnly? dueDate)
+    private static void ValidateDates(DateOnly? startDate, DateOnly? dueDate)
     {
         if (startDate.HasValue &&
             dueDate.HasValue &&
@@ -263,6 +348,7 @@ public sealed class TaskService : ITaskService{
                 "A data de conclusão não pode ser anterior à data de início.");
         }
     }
+
 
     private static TaskResponse MapToResponse(TaskItem task)
     {

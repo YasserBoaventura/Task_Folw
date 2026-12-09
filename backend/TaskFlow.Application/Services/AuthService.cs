@@ -11,24 +11,27 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using TaskFlow.Application.DTOs.Auth;
+using TaskFlow.Application.DTOs.Notifications;
+using TaskFlow.Application.Interfaces.Services;
 using TaskFlow.Application.Options;
 using TaskFlow.Domain.Entites;
+using TaskFlow.Domain.Enums;
 
-public class AuthService : IAuthService{  
+public sealed class AuthService : IAuthService{  
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IRefreshTokenRepository _refreshTokenRepository;
+    private readonly INotificationService _notificationService; 
     private readonly JwtOptions _jwtOptions;
 
-    public AuthService(
-        UserManager<ApplicationUser> userManager,
-        IRefreshTokenRepository refreshTokenRepository,
+    public AuthService(UserManager<ApplicationUser> userManager, IRefreshTokenRepository refreshTokenRepository,INotificationService notificationService,
         IOptions<JwtOptions> jwtOptions){ 
             _userManager = userManager;
             _refreshTokenRepository = refreshTokenRepository;
             _jwtOptions = jwtOptions.Value;
+            _notificationService = notificationService;
     }
 
-    public async Task<AuthResponse> RegisterAsync(RegisterRequest request){ 
+    public async Task<AuthResponse> RegisterAsync(RegisterRequest request,CancellationToken cancellationToken){ 
         var email = request.Email.Trim();
 
         var existingUser = await _userManager.FindByEmailAsync(email);
@@ -56,7 +59,14 @@ public class AuthService : IAuthService{
  
             throw new InvalidOperationException(errors);
         }
-
+    //send notification  welcome 
+    await NotifyUserAsync(
+            user.Id,
+            "Bem-vindo ao TaskFlow!",
+            $"Olá {user.FullName}, a tua conta foi criada com sucesso. Estamos felizes por te receber!",
+            NotificationType.Welcome,
+            cancellationToken
+    );
         return await CreateAuthResponseAsync(user);
     }
 
@@ -79,12 +89,11 @@ public class AuthService : IAuthService{
 
         return await CreateAuthResponseAsync(user);
     }
-public Task<List<ApplicationUser>> FindAllAsync()
-{
-    return Task.FromResult(_userManager.Users.ToList());
-}
-    public async Task<AuthResponse> RefreshAsync(
-        RefreshTokenRequest request){ 
+    public Task<List<ApplicationUser>> FindAllAsync()
+    {
+        return Task.FromResult(_userManager.Users.ToList());
+    }
+    public async Task<AuthResponse> RefreshAsync(RefreshTokenRequest request){ 
 
         var tokenHash = HashToken(request.RefreshToken);
 
@@ -102,7 +111,7 @@ public Task<List<ApplicationUser>> FindAllAsync()
             throw new UnauthorizedAccessException(
                 "Esta conta encontra-se desativada.");
         }
-
+ 
         storedToken.RevokedAt = DateTimeOffset.UtcNow;
 
         var response = await CreateAuthResponseAsync(storedToken.User);
@@ -130,8 +139,7 @@ public Task<List<ApplicationUser>> FindAllAsync()
     }
 
 
-    private async Task<AuthResponse> CreateAuthResponseAsync(
-        ApplicationUser user){ 
+    private async Task<AuthResponse> CreateAuthResponseAsync(ApplicationUser user){ 
         var now = DateTimeOffset.UtcNow;
 
         var accessTokenExpiresAt =
@@ -204,7 +212,20 @@ public Task<List<ApplicationUser>> FindAllAsync()
     }
 
 
+   private async Task NotifyUserAsync(Guid userId,string title,string message,NotificationType type,
+            CancellationToken cancellationToken){
 
+        await _notificationService.CreateAsync(
+            new CreateNotificationRequest
+            {
+                UserId = userId,
+                Title = title,
+                Message = message,
+                Type = type,
+                SendEmail = true
+            },
+            cancellationToken);
+        }
 }
 
   

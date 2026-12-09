@@ -1,5 +1,6 @@
 using System;
 using Microsoft.AspNetCore.Mvc;
+using TaskFlow.Application.DTOs.Notifications;
 using TaskFlow.Application.DTOs.Projects;
 using TaskFlow.Application.Exceptions;
 using TaskFlow.Application.Interfaces.Repository;
@@ -53,9 +54,7 @@ public sealed class ProjectService : IProjectService{
         return MapToResponse(project, userId);
     }
 
-    public async Task<List<ProjectResponse>> GetMyProjectsAsync(
-        Guid userId,
-        CancellationToken cancellationToken = default){ 
+    public async Task<List<ProjectResponse>> GetMyProjectsAsync(Guid userId, CancellationToken cancellationToken = default){ 
         var projects = await _projectRepository.GetByUserIdAsync(
             userId,       
             cancellationToken);  
@@ -67,10 +66,8 @@ public sealed class ProjectService : IProjectService{
             .ToList();
     }
      
- public async Task<ProjectResponse> GetByIdAsync(
-    Guid projectId,
-    Guid userId,
-    CancellationToken cancellationToken = default){   
+ public async Task<ProjectResponse> GetByIdAsync(Guid projectId,Guid userId, CancellationToken cancellationToken = default){   
+    
     var project = await GetProjectOrThrowAsync(
         projectId,
         cancellationToken);
@@ -83,11 +80,9 @@ public sealed class ProjectService : IProjectService{
 
     return MapToResponse(project, userId);
 }
-    public async Task<ProjectResponse> UpdateAsync(
-        Guid projectId,
-        Guid userId,
-        UpdateProjectRequest request,
+    public async Task<ProjectResponse> UpdateAsync(Guid projectId,Guid userId,UpdateProjectRequest request,
         CancellationToken cancellationToken = default){ 
+
         var project = await GetProjectOrThrowAsync(
             projectId,
             cancellationToken);
@@ -112,13 +107,17 @@ public sealed class ProjectService : IProjectService{
         await _projectRepository.SaveChangesAsync(
             cancellationToken);
 
+            await NotifyMembersAsync(
+                project,
+                userId,
+                "Projecto actualizado",
+                $"O projecto '{project.Name}' foi actualizado.",
+                NotificationType.ProjectUpdated,
+                cancellationToken);
         return MapToResponse(project, userId);
     }
 
-    public async Task ArchiveAsync(
-        Guid projectId,
-        Guid userId,
-        CancellationToken cancellationToken = default){ 
+    public async Task ArchiveAsync(Guid projectId,Guid userId,CancellationToken cancellationToken = default){ 
 
         var project = await GetProjectOrThrowAsync(
             projectId,
@@ -137,6 +136,15 @@ public sealed class ProjectService : IProjectService{
         project.UpdatedAt = DateTimeOffset.UtcNow;
 
         await _projectRepository.SaveChangesAsync(
+            cancellationToken);
+
+     // send notification 
+            await NotifyMembersAsync(
+            project,
+            userId,
+            "Projecto arquivado",
+            $"O projecto '{project.Name}' foi arquivado.",
+            NotificationType.ProjectArchived,
             cancellationToken);
     }
 
@@ -160,11 +168,16 @@ public sealed class ProjectService : IProjectService{
 
         await _projectRepository.SaveChangesAsync(
             cancellationToken);
+              // send notification 
+                    await NotifyMembersAsync(
+            project,
+            userId,
+            "Projecto reactivado",
+            $"O projecto '{project.Name}' foi reactivado.",
+            NotificationType.ProjectUnarchived,
+            cancellationToken);
     }
- private async Task<Project> GetProjectOrThrowAsync(
-    Guid projectId,
-    CancellationToken cancellationToken)
-{
+ private async Task<Project> GetProjectOrThrowAsync(Guid projectId, CancellationToken cancellationToken){ 
     var project = await _projectRepository.GetByIdAsync(
         projectId,
         cancellationToken);
@@ -172,11 +185,9 @@ public sealed class ProjectService : IProjectService{
     if (project is null)
         throw new ProjectNotFoundException();
 
-    return project;
-}
-    private static void EnsureMembership(
-        Project project,
-        Guid userId){  
+        return project;
+    }
+    private static void EnsureMembership(Project project,Guid userId){  
         var isMember = project.Members.Any(
             member => member.UserId == userId);
 
@@ -184,10 +195,7 @@ public sealed class ProjectService : IProjectService{
             throw new ProjectForbiddenException();
     }
 
-    private static void EnsureOwnerOrAdmin(
-        Project project,
-        Guid userId)   
-    {
+    private static void EnsureOwnerOrAdmin(Project project,Guid userId){               
         var membership = project.Members.FirstOrDefault(
             member => member.UserId == userId);
 
@@ -210,6 +218,32 @@ public sealed class ProjectService : IProjectService{
         }
     }
 
+
+    private async Task NotifyMembersAsync(Project project,Guid currentUserId,
+        string title,
+        string message,
+        NotificationType type,
+        CancellationToken cancellationToken){
+        var recipients = project.Members
+            .Where(m => m.UserId != currentUserId)
+            .Select(m => m.UserId)
+            .Distinct()
+            .ToList();
+
+        foreach (var recipientId in recipients)
+        {
+            await _notificationService.CreateAsync(
+                new CreateNotificationRequest
+                {
+                    UserId = recipientId,
+                    Title = title,
+                    Message = message,
+                    Type = type,
+                    SendEmail = true
+                },
+                cancellationToken);
+        }
+}
     private static ProjectResponse MapToResponse(
         Project project,
         Guid userId)

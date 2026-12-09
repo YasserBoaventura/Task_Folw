@@ -27,8 +27,7 @@ public sealed class ProjectMemberService : IProjectMemberService{
         _notificationService = notificationService;
     }
 
-    public async Task<ProjectMemberResponse> AddMemberAsync(Guid projectId,Guid requesterId,
-        AddProjectMemberRequest request,
+    public async Task<ProjectMemberResponse> AddMemberAsync(Guid projectId,Guid requesterId,AddProjectMemberRequest request,
         CancellationToken cancellationToken){ 
         
         //Procurar o projeto
@@ -94,16 +93,15 @@ public sealed class ProjectMemberService : IProjectMemberService{
 
         await _projectMemberRepository.SaveChangesAsync(
             cancellationToken);
+
       //send notification to the new member 
-            await _notificationService.CreateAsync(
-                new CreateNotificationRequest{ 
-                    UserId = membership.UserId, 
-                    Title = "Adicionado a um projeto",
-                    Message = $"Foste adicionado ao projeto {project.Name}.",
-                    Type = NotificationType.ProjectMemberAdded,
-                    SendEmail = true
-                }, 
+            await  NotifyUserAsync(
+                    membership.UserId, 
+                   "Adicionado a um projeto",
+                    $"Foste adicionado ao projeto {project.Name}.",
+                    NotificationType.ProjectMemberAdded,
                 cancellationToken);
+                
                 
         return new ProjectMemberResponse{ 
             UserId = user.Id,
@@ -113,6 +111,21 @@ public sealed class ProjectMemberService : IProjectMemberService{
             JoinedAt = membership.JoinedAt
         };
     }
+              
+        private async Task NotifyUserAsync(Guid userId,string title,string message,NotificationType type,
+        CancellationToken cancellationToken){
+
+        await _notificationService.CreateAsync(
+            new CreateNotificationRequest
+            {
+                UserId = userId,
+                Title = title,
+                Message = message,
+                Type = type,
+                SendEmail = true
+            },
+            cancellationToken);
+        }
 }
 
 
