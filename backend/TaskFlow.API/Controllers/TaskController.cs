@@ -96,7 +96,7 @@ public sealed class TasksController : ControllerBase{
         await _taskService.DeleteAsync(
             projectId,
             id,
-            userId,
+            userId, 
             cancellationToken);
 
         return NoContent();
@@ -107,8 +107,8 @@ public sealed class TasksController : ControllerBase{
         Guid projectId,
         Guid id,
         [FromBody] UpdateTaskStatusRequest request,
-        CancellationToken cancellationToken)
-    {
+        CancellationToken cancellationToken){ 
+
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 

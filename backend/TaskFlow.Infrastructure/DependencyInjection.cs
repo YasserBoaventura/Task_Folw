@@ -9,6 +9,7 @@ using TaskFlow.Application.Interfaces.Services;
 using TaskFlow.Application.Services;
 using TaskFlow.Domain.Entites;
 using TaskFlow.Infrastructure.Data;
+using TaskFlow.Infrastructure.Email;
 using TaskFlow.Infrastructure.Repositories;
 
 public static class DependencyInjection{
@@ -23,6 +24,7 @@ public static IServiceCollection AddApplication(
         services.AddScoped<IProjectService, ProjectService>();
         services.AddScoped<IProjectMemberService, ProjectMemberService>();
         services.AddScoped<ITaskService, TaskService>();
+        services.AddScoped<INotificationService, NotificationService>();
         return services;
     }
     public static IServiceCollection AddInfrastructure(
@@ -36,10 +38,18 @@ public static IServiceCollection AddApplication(
         var serverVersion =
             new MySqlServerVersion(new Version(8, 0, 0));
 
+// email configurations 
+services.Configure<SmtpSettings>(
+    configuration.GetSection("SmtpSettings"));
+   services.AddScoped<IEmailService, SmtpEmailService>();
+   
+    services.AddScoped<INotificationRepository, NotificationRepository>();
+
        //projectMember 
         services.AddScoped<IProjectMemberRepository, ProjectMemberRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
          services.AddScoped<ICommentRepository, CommentRepository>();  
+
        //refreshToken
        services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
        //projects   

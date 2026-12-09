@@ -5,9 +5,9 @@ using TaskFlow.Domain.Entites;
 using TaskFlow.Infrastructure.Data;
 
 namespace TaskFlow.Infrastructure.Repositories;
-
-public sealed class TaskRepository  :ITaskRepository  {
-    private readonly ApplicationDbContext _context;
+ 
+public sealed class TaskRepository  :ITaskRepository{
+    private readonly ApplicationDbContext _context;  
 
     public TaskRepository(ApplicationDbContext context){ 
         _context = context;
@@ -19,17 +19,16 @@ public sealed class TaskRepository  :ITaskRepository  {
             .FirstOrDefaultAsync(
                 p => p.Id == projectId,
                 cancellationToken);
-    }
+    }                   
 
     public async Task<TaskItem?> GetByIdAsync(Guid projectId,Guid taskId, CancellationToken cancellationToken){                        
        
         return await _context.TaskItems
-            .FirstOrDefaultAsync(
+            .FirstOrDefaultAsync(  
                 t => t.Id == taskId &&
-                     t.ProjectId == projectId,
+                     t.ProjectId == projectId,  
                 cancellationToken);
-    }
-
+    }                                     
     public async Task<List<TaskItem>> GetByProjectAsync(Guid projectId, CancellationToken cancellationToken){ 
         return await _context.TaskItems
             .AsNoTracking()
@@ -48,7 +47,7 @@ public sealed class TaskRepository  :ITaskRepository  {
 
         return (lastPosition ?? -1) + 1;
     }
-
+ 
     public async Task AddAsync(
         TaskItem task,
         CancellationToken cancellationToken){   

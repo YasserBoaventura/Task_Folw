@@ -1,5 +1,6 @@
 using System;
 using TaskFlow.Application.DTOs.Coments;
+using TaskFlow.Application.DTOs.Notifications;
 using TaskFlow.Application.Exceptions;
 using TaskFlow.Application.Exceptions.Coments;
 using TaskFlow.Application.Exceptions.Tasks;
@@ -13,10 +14,10 @@ namespace TaskFlow.Application.Services;
 public sealed class CommentService: ICommentService{
 
     private readonly ICommentRepository _commentRepository;
-
-
-    public CommentService(ICommentRepository commentRepository){    
+    private readonly INotificationService _notificationService;
+    public CommentService(ICommentRepository commentRepository, INotificationService notificationService ){
         _commentRepository = commentRepository;
+        _notificationService = notificationService;
     }
 
     public async Task<CommentResponse> CreateAsync(
@@ -52,7 +53,19 @@ public sealed class CommentService: ICommentService{
 
         // O nome do autor vem do utilizador autenticado.
         comment.User = membership.User;
-
+        if (task.CreatedById != userId)
+        {
+            await _notificationService.CreateAsync(
+                new CreateNotificationRequest
+                {
+                    UserId = task.CreatedById,
+            Title = "Novo comentário",
+            Message = $"Foi adicionado um comentário à tarefa {task.Title}.",
+            Type = NotificationType.TaskCommented,
+            SendEmail = true
+        },
+        cancellationToken);
+}
         return MapToResponse(comment);
     }
 

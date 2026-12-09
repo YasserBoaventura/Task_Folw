@@ -7,7 +7,13 @@ public enum NotificationType{
     TaskDueSoon = 3,
     ProjectMemberAdded = 4,
     ProjectMemberRemoved = 5,
-    ProjectInvitation = 6
-  
+    ProjectInvitation = 8,
+    ProjectUpdated = 10,
+    ProjectArchived = 11,
+    ProjectUnarchived = 12,
+    TaskUpdated = 9,
+    TaskStatusChanged = 10,
+    TaskDeleted = 11,
+    Welcome = 13
 
 }

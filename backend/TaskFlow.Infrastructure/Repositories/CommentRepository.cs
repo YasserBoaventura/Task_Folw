@@ -44,7 +44,7 @@ public sealed class CommentRepository : ICommentRepository{
             .FirstOrDefaultAsync(
                 c => c.Id == commentId &&
                      c.TaskId == taskId,
-                cancellationToken);
+                cancellationToken); 
     }
 
     public async Task<List<Comment>> GetByTaskAsync(
