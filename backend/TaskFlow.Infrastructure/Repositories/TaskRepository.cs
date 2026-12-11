@@ -6,7 +6,7 @@ using TaskFlow.Infrastructure.Data;
 
 namespace TaskFlow.Infrastructure.Repositories;
  
-public sealed class TaskRepository  :ITaskRepository{
+public sealed class TaskRepository :ITaskRepository{
     private readonly ApplicationDbContext _context;  
 
     public TaskRepository(ApplicationDbContext context){ 

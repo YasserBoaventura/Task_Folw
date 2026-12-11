@@ -12,7 +12,7 @@ using TaskFlow.Application.Interfaces.Services;
 [ApiController]
 [Route("api/notifications")]
 [Authorize]
-public class NotificationsController: ControllerBase{
+public sealed class NotificationsController: ControllerBase{
 
 
 

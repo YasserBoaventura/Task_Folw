@@ -11,18 +11,15 @@ namespace TaskFlow.API.Controllers;
 [Authorize]
 public sealed class CommentController : ControllerBase{
 
-
     private readonly ICommentService _commentService;
 
-    public CommentController(ICommentService commentService)
-    {
+    public CommentController(ICommentService commentService){ 
         _commentService = commentService;
     }
 
 
     [HttpPost]
-    public async Task<ActionResult<CommentResponse>> Create(
-        Guid projectId,
+    public async Task<ActionResult<CommentResponse>> Create(Guid projectId,
         Guid taskId,
         [FromBody] CreateCommentRequest request,
         CancellationToken cancellationToken)
@@ -102,10 +99,7 @@ public sealed class CommentController : ControllerBase{
     }
 
     [HttpDelete("{commentId:guid}")]
-    public async Task<IActionResult> Delete(
-        Guid projectId,
-        Guid taskId,
-        Guid commentId,
+    public async Task<IActionResult> Delete(Guid projectId, Guid taskId, Guid commentId,
         CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId))

@@ -1,10 +1,6 @@
 
 using System;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
-using System.Collections.Generic;
-
+using Microsoft.Extensions.WebEncoders.Testing;
 using TaskFlow.Application.DTOs.Calendar;
 using TaskFlow.Application.Interfaces.Repository;
 using TaskFlow.Application.Interfaces.Services;
@@ -13,17 +9,15 @@ using TaskFlow.Domain.Enums;
 
 namespace TaskFlow.Application.Services;
 
-public class CalendarService {
+public sealed class CalendarService :ICalendarService{
     private readonly ICalendarRepository _calendarRepository;
 
     public CalendarService(ICalendarRepository calendarRepository){ 
         _calendarRepository = calendarRepository;
     }
- 
 
     public async Task<CalendarTaskPageResponse> GetTasksAsync(Guid userId,CalendarFilterRequest request,
-        CancellationToken cancellationToken)
-    {
+        CancellationToken cancellationToken){
         ValidateUserId(userId);
         ValidateDateRange(request);
         ValidatePagination(request);
@@ -73,10 +67,8 @@ public class CalendarService {
             .ToList();
     }
 
-
     public async Task<List<CalendarTaskResponse>> GetOverdueTasksAsync(Guid userId,
-        CancellationToken cancellationToken)
-    {  
+        CancellationToken cancellationToken){   
         ValidateUserId(userId);
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -93,12 +85,11 @@ public class CalendarService {
 
  
     public async Task<List<CalendarTaskResponse>> GetUnscheduledTasksAsync(Guid userId,Guid? projectId,
-        CancellationToken cancellationToken)
-    {
+        CancellationToken cancellationToken){
+
         ValidateUserId(userId);
 
-        if (projectId.HasValue && projectId.Value == Guid.Empty)
-        {
+        if (projectId.HasValue && projectId.Value == Guid.Empty){ 
             throw new ArgumentException(
                 "O identificador do projeto é inválido.");
         }

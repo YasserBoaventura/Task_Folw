@@ -18,8 +18,7 @@ public sealed class CalendarRepository : ICalendarRepository{
     }
 
     public async Task<CalendarTaskPageResponse> GetTasksAsync(Guid userId,CalendarFilterRequest request,
-        CancellationToken cancellationToken)
-    {
+        CancellationToken cancellationToken){ 
           var query = ApplyFilters(
         _context.TaskItems
             .AsNoTracking()
@@ -160,7 +159,7 @@ public async Task<CalendarSummaryResponse> GetSummaryAsync(Guid userId,CalendarF
         CancellationToken cancellationToken)
     {
         return await _context.TaskItems 
-            .AsNoTracking()
+            .AsNoTracking() 
             .Include(t => t.Project)
             .Include(t => t.AssignedTo)
             .Where(t =>
