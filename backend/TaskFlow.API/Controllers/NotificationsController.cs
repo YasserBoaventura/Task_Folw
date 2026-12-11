@@ -12,7 +12,7 @@ using TaskFlow.Application.Interfaces.Services;
 [ApiController]
 [Route("api/notifications")]
 [Authorize]
-public class NotificationsController: ControllerBase{
+public sealed class NotificationsController: ControllerBase{
 
 
 
@@ -27,8 +27,7 @@ public class NotificationsController: ControllerBase{
     public async Task<IActionResult> GetMyNotifications( CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId))
-            return Unauthorized();
-
+            return Unauthorized();           
         var notifications =
             await _notificationService.GetMyNotificationsAsync(
                 userId,

@@ -19,12 +19,18 @@ public static IServiceCollection AddApplication(
         this IServiceCollection services)
     {  //auth
         services.AddScoped<IAuthService, AuthService>();
-        //project
+        //comment
         services.AddScoped<ICommentService, CommentService>();
+        //project
         services.AddScoped<IProjectService, ProjectService>();
+        //projectmember
         services.AddScoped<IProjectMemberService, ProjectMemberService>();
+        //Task
         services.AddScoped<ITaskService, TaskService>();
+        //Notification 
         services.AddScoped<INotificationService, NotificationService>();
+        //calender
+        services.AddScoped<ICalendarService, CalendarService>(); 
         return services;
     }
     public static IServiceCollection AddInfrastructure(
@@ -55,6 +61,9 @@ services.Configure<SmtpSettings>(
        //projects   
         services.AddScoped<IProjectRepository, ProjectRepository>();
         services.AddScoped<ITaskRepository, TaskRepository>();
+
+        //Calender
+        services.AddScoped<ICalendarRepository, CalendarRepository>();  
         services.AddDbContext<ApplicationDbContext>(options =>
         {
             options.UseMySql(connectionString, serverVersion);
