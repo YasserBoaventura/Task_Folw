@@ -19,5 +19,14 @@ public interface IAuthService{
 
     Task<List<ApplicationUser>> FindAllAsync(); 
 
+    Task ForgotPasswordAsync(
+        ForgotPasswordRequest request,
+        CancellationToken cancellationToken
+    );
+
+    Task ResetPasswordAsync(
+        ResetPasswordRequest request,
+        CancellationToken cancellationToken
+    );
 
 }

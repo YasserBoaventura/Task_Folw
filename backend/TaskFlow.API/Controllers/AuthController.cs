@@ -28,7 +28,7 @@ public sealed class AuthController : ControllerBase{
             return BadRequest(new { message = ex.Message });
         }
     } 
-    
+      
     [HttpPost("login")]
     [AllowAnonymous]   
     public async Task<IActionResult> Login(LoginRequest request){
@@ -53,12 +53,50 @@ public sealed class AuthController : ControllerBase{
         }
     }
 
+    [HttpPost("forgot-password")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest request,CancellationToken cancellationToken)
+    {
+        await _authService.ForgotPasswordAsync(
+            request,
+            cancellationToken);
 
- [HttpGet("findAll")]    
- public async Task<IActionResult> findAll(){     
-    var list =  await _authService.FindAllAsync(); 
-    return Ok(list); 
+        return Ok(new
+        {
+            message = "Se o email estiver registado, receberás instruções para recuperar a tua password."
+        });
     }
+
+    [HttpPost("reset-password")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ResetPassword(ResetPasswordRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _authService.ResetPasswordAsync(
+                request,
+                cancellationToken);
+
+            return Ok(new
+            {
+                message = "A tua password foi redefinida com sucesso."
+            });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new
+            {
+                message = ex.Message
+            });
+        }
+    }
+
+
+    [HttpGet("findAll")]    
+    public async Task<IActionResult> findAll(){     
+        var list =  await _authService.FindAllAsync(); 
+        return Ok(list); 
+        }
 
     [HttpPost("logout")]  
     [Authorize]
