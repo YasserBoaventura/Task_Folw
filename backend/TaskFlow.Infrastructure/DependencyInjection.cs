@@ -15,8 +15,7 @@ using TaskFlow.Infrastructure.Repositories;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddApplication(
-        this IServiceCollection services)
+    public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         // Authentication
         services.AddScoped<IAuthService, AuthService>();
@@ -42,8 +41,7 @@ public static class DependencyInjection
         return services;
     }
 
-    public static IServiceCollection AddInfrastructure(
-        this IServiceCollection services,
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services,
         IConfiguration configuration)
     {
         var connectionString =
@@ -85,7 +83,12 @@ public static class DependencyInjection
         services.Configure<SmtpSettings>(
             configuration.GetSection("SmtpSettings"));
 
+//email
         services.AddScoped<IEmailService, SmtpEmailService>();
+
+    
+//PasswordReset 
+        services.AddScoped<IPasswordResetCodeRepository, PasswordResetCodeRepository>();
 
         // Notification
         services.AddScoped<INotificationRepository, NotificationRepository>();

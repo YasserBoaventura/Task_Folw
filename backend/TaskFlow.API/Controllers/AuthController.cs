@@ -53,6 +53,7 @@ public sealed class AuthController : ControllerBase{
         }
     }
 
+    
     [HttpPost("forgot-password")]
     [AllowAnonymous]
     public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest request,CancellationToken cancellationToken)
@@ -63,13 +64,13 @@ public sealed class AuthController : ControllerBase{
 
         return Ok(new
         {
-            message = "Se o email estiver registado, receberás instruções para recuperar a tua password."
+            message = "Se o email estiver registado, receberás um código de recuperação."
         });
     }
 
     [HttpPost("reset-password")]
     [AllowAnonymous]
-    public async Task<IActionResult> ResetPassword(ResetPasswordRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> ResetPassword( ResetPasswordRequest request, CancellationToken cancellationToken)
     {
         try
         {
@@ -79,7 +80,7 @@ public sealed class AuthController : ControllerBase{
 
             return Ok(new
             {
-                message = "A tua password foi redefinida com sucesso."
+                message = "Password redefinida com sucesso."
             });
         }
         catch (InvalidOperationException ex)
@@ -90,6 +91,7 @@ public sealed class AuthController : ControllerBase{
             });
         }
     }
+
 
 
     [HttpGet("findAll")]    

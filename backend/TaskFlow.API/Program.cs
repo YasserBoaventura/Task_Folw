@@ -39,11 +39,15 @@ if (string.IsNullOrWhiteSpace(jwtOptions.Issuer) ||
     throw new InvalidOperationException(
         "Issuer e Audience JWT são obrigatórios.");
 }
-
+//jwt
 builder.Services.Configure<JwtOptions>(
     builder.Configuration.GetSection("Jwt"));
 
-// Password reset token validity: 15 minutes
+// PasswordRest  
+    builder.Services.Configure<PasswordResetOptions>(
+    builder.Configuration.GetSection("PasswordReset"));
+
+// Password reset token validity: 45 minutes
 builder.Services.Configure<DataProtectionTokenProviderOptions>(
     options =>
     {

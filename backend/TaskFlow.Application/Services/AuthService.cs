@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Identity;
 
 namespace TaskFlow.Application.Services;
 using System.IdentityModel.Tokens.Jwt;
-using System.Net;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -14,6 +13,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using TaskFlow.Application.DTOs.Auth;
 using TaskFlow.Application.DTOs.Notifications;
+using TaskFlow.Application.Interfaces.Repository;
 using TaskFlow.Application.Interfaces.Services;
 using TaskFlow.Application.Options;
 using TaskFlow.Domain.Entites;
@@ -26,15 +26,21 @@ public sealed class AuthService : IAuthService{
     private readonly JwtOptions _jwtOptions;
     private readonly IEmailService _emailService;  
     private readonly ILogger<AuthService> _logger;
+     private readonly IPasswordResetCodeRepository _passwordResetCodeRepository;
+
+     private readonly PasswordResetOptions _passwordResetOptions;
 
 
-    public AuthService(UserManager<ApplicationUser> userManager, IRefreshTokenRepository refreshTokenRepository,INotificationService notificationService,
+    public AuthService(UserManager<ApplicationUser> userManager, IRefreshTokenRepository refreshTokenRepository,INotificationService notificationService, IPasswordResetCodeRepository passwordResetCodeRepository, IOptions<PasswordResetOptions> passwordResetOptions,
         IOptions<JwtOptions> jwtOptions, IEmailService emailService ){ 
             _userManager = userManager;
             _refreshTokenRepository = refreshTokenRepository;
             _jwtOptions = jwtOptions.Value;
             _notificationService = notificationService;
+            _passwordResetCodeRepository = passwordResetCodeRepository; 
+            _passwordResetOptions=passwordResetOptions.Value; 
             _emailService = emailService; 
+
     }
 
     public async Task<AuthResponse> RegisterAsync(RegisterRequest request,CancellationToken cancellationToken){ 
@@ -145,123 +151,6 @@ public sealed class AuthService : IAuthService{
         }
 
 
-        public async Task ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken cancellationToken){ 
-                var email = request.email.Trim();
-
-        var user = await _userManager.FindByEmailAsync(email);
-
-        // Não revelar se a conta existe.
-        if (user == null || !user.IsActive){
-            return;
-        }
-
-        try{
-            var token =
-                await _userManager.GeneratePasswordResetTokenAsync(
-                    user);
-
-            var safeName = WebUtility.HtmlEncode(user.FullName);
-            var safeToken = WebUtility.HtmlEncode(token);
-
-            var subject = "Recuperação da password - TaskFlow";
-
-            string htmlBody = $""" 
-                <!DOCTYPE html>
-                <html>
-                <head>
-                    <meta charset="UTF-8">
-                    <title>Recuperação de password</title>
-                </head>
-                <body style="font-family: Arial, sans-serif; color: #333;">
-                    <h2>Recuperação de password</h2>
-
-                    <p>Olá {safeName},</p>
-
-                    <p>
-                        Recebemos um pedido para redefinir a password
-                        da tua conta TaskFlow.
-                    </p>
-
-                    <p>
-                        Utiliza o código abaixo para continuar:
-                    </p>
-
-                    <div style="
-                        background: #f2f2f2;
-                        padding: 15px;
-                        font-size: 14px;
-                        word-break: break-all;
-                        border-radius: 6px;">
-                        <strong>{safeToken}</strong>
-                    </div>
-
-                    <p>
-                        Este código tem validade limitada.
-                        Se não fizeste este pedido, ignora este email.
-                    </p>
-
-                    <p>Equipa TaskFlow</p>
-                </body>
-                </html>
-                """;
-
-            await _emailService.SendEmailAsync(
-                user.Email!,
-                subject,
-                htmlBody,
-                cancellationToken
-            );
-        }
-        catch (Exception ex)
-        {
-            // Nunca registar o token nem a password.
-            _logger.LogError(
-                ex,
-                "Falha ao processar o pedido de recuperação de password.");
-        }
-    }
-
-    // RESET PASSWORD
- public async Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken){ 
-
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var email = request.Email.Trim();
-
-        var user = await _userManager.FindByEmailAsync(email);
-
-        if (user == null || !user.IsActive)
-        {
-            throw new InvalidOperationException(
-                "Não foi possível redefinir a password. Verifica o email e o código.");
-        }
-
-        var result = await _userManager.ResetPasswordAsync(
-            user,
-            request.Token,
-            request.NewPassword
-        );
-
-        if (!result.Succeeded){ 
-            var errors = string.Join(
-                "; ",
-                result.Errors.Select(x => x.Description));
-
-            _logger.LogWarning(
-                "Falha na redefinição de password para o utilizador {UserId}.",
-                user.Id);
-
-            throw new InvalidOperationException(
-                "Não foi possível redefinir a password. Verifica o código e os requisitos da nova password. " +
-                errors);
-        }
-
-        _logger.LogInformation(
-            "Password redefinida com sucesso para o utilizador {UserId}.",
-            user.Id);
-    }
-
-
     private async Task<AuthResponse> CreateAuthResponseAsync(ApplicationUser user){ 
         var now = DateTimeOffset.UtcNow;
 
@@ -294,7 +183,168 @@ public sealed class AuthService : IAuthService{
         };
     }
 
-    private string GenerateAccessToken(ApplicationUser user,DateTimeOffset expiresAt){
+  
+
+
+
+
+public async Task ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken cancellationToken)
+{
+    var email = request.email.Trim();
+
+    var user = await _userManager.FindByEmailAsync(email);
+
+    // Resposta genérica para não revelar contas existentes.
+    if (user == null || !user.IsActive)
+        return;
+
+    // Invalidar códigos anteriores.
+    await _passwordResetCodeRepository.InvalidateActiveCodesAsync(
+        user.Id,
+        cancellationToken);
+
+    var code = GeneratePasswordResetCode();
+
+    var resetCode = new PasswordResetCode
+    {
+        UserId = user.Id,
+        CodeHash = HashPasswordResetCode(code),
+        ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(10),
+        Attempts = 0
+    };
+
+    await _passwordResetCodeRepository.AddAsync(
+        resetCode,
+        cancellationToken);
+
+    await _passwordResetCodeRepository.SaveChangesAsync(
+        cancellationToken);
+
+    var safeName = System.Net.WebUtility.HtmlEncode(user.FullName);
+    var safeCode = System.Net.WebUtility.HtmlEncode(code);
+
+    var subject = "Código de recuperação de password - TaskFlow";
+
+    var htmlBody = $"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="UTF-8">
+        </head>
+        <body style="font-family: Arial, sans-serif; color: #333;">
+            <h2>Recuperação de password</h2>
+
+            <p>Olá {safeName},</p>
+
+            <p>
+                Recebemos um pedido para redefinir a password
+                da tua conta TaskFlow.
+            </p>
+
+            <p>O teu código de recuperação é:</p>
+
+            <div style="
+                background: #f2f2f2;
+                padding: 20px;
+                font-size: 30px;
+                font-weight: bold;
+                letter-spacing: 8px;
+                text-align: center;
+                border-radius: 8px;">
+                {safeCode}
+            </div>
+
+            <p>
+                Este código expira em 10 minutos
+                e só pode ser utilizado uma vez.
+            </p>
+
+            <p>
+                Se não solicitaste esta recuperação,
+                ignora este email.
+            </p>
+
+            <p>Equipa TaskFlow</p>
+        </body>
+        </html>
+        """;
+
+    await _emailService.SendEmailAsync(
+        user.Email!,
+        subject,
+        htmlBody,
+        cancellationToken);
+}
+
+public async Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken)
+{
+    var user = await _userManager.FindByEmailAsync(
+        request.Email.Trim());
+
+    if (user == null || !user.IsActive)
+    {
+        throw new InvalidOperationException(
+            "Código inválido ou expirado.");
+    }
+
+    var resetCode =
+        await _passwordResetCodeRepository.GetLatestAsync(
+            user.Id,
+            cancellationToken);
+
+    if (resetCode == null ||
+        resetCode.ExpiresAt <= DateTimeOffset.UtcNow ||
+        resetCode.Attempts >= 5)
+    {
+        throw new InvalidOperationException(
+            "Código inválido ou expirado.");
+    }
+
+    var providedHash = HashPasswordResetCode(request.Code);
+
+    var storedHash = Convert.FromHexString(resetCode.CodeHash);
+    var receivedHash = Convert.FromHexString(providedHash);
+
+    if (!CryptographicOperations.FixedTimeEquals(
+        storedHash,
+        receivedHash))
+    {
+        resetCode.Attempts++;
+
+        await _passwordResetCodeRepository.SaveChangesAsync(
+            cancellationToken);
+
+        throw new InvalidOperationException(
+            "Código inválido ou expirado.");
+    }
+
+    // Utilizar Identity internamente para alterar a password.
+    var identityToken =
+        await _userManager.GeneratePasswordResetTokenAsync(user);
+
+    var result = await _userManager.ResetPasswordAsync(
+        user,
+        identityToken,
+        request.NewPassword);
+
+    if (!result.Succeeded)
+    {
+        var errors = string.Join(
+            "; ",
+            result.Errors.Select(x => x.Description));
+
+        throw new InvalidOperationException(errors);
+    }
+
+    // Marcar o código como utilizado.
+    resetCode.UsedAt = DateTimeOffset.UtcNow;
+
+    await _passwordResetCodeRepository.SaveChangesAsync(
+        cancellationToken);
+}
+
+
+  private string GenerateAccessToken(ApplicationUser user,DateTimeOffset expiresAt){
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
@@ -349,6 +399,29 @@ public sealed class AuthService : IAuthService{
             },
             cancellationToken);
         }
+private string HashPasswordResetCode(string code)
+{
+    var key = Encoding.UTF8.GetBytes(
+        _passwordResetOptions.SecretKey);
+
+    using var hmac = new HMACSHA256(key);
+
+    var hash = hmac.ComputeHash(
+        Encoding.UTF8.GetBytes(code));
+
+    return Convert.ToHexString(hash);
+}
+
+
+private static string GeneratePasswordResetCode()
+{
+    return RandomNumberGenerator
+        .GetInt32(0, 1_000_000)
+        .ToString("D6");
+}
+
+
+
 }
 
   
