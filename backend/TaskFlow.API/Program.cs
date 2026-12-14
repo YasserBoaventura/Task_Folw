@@ -1,11 +1,11 @@
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using System.Text.Json.Serialization;
 using TaskFlow.API.Exceptions.Handler;
 using TaskFlow.Application.Options;
-using TaskFlow.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,7 +14,6 @@ builder.Services.AddApplication();
 
 // Infrastructure: MySQL, DbContext e Identity
 builder.Services.AddInfrastructure(builder.Configuration);
-
 
 // Global Exception Handler
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
@@ -40,9 +39,20 @@ if (string.IsNullOrWhiteSpace(jwtOptions.Issuer) ||
     throw new InvalidOperationException(
         "Issuer e Audience JWT são obrigatórios.");
 }
-
+//jwt
 builder.Services.Configure<JwtOptions>(
     builder.Configuration.GetSection("Jwt"));
+
+// PasswordRest  
+    builder.Services.Configure<PasswordResetOptions>(
+    builder.Configuration.GetSection("PasswordReset"));
+
+// Password reset token validity: 45 minutes
+builder.Services.Configure<DataProtectionTokenProviderOptions>(
+    options =>
+    {
+        options.TokenLifespan = TimeSpan.FromMinutes(15);
+    });
 
 // Authentication
 builder.Services
@@ -70,7 +80,6 @@ builder.Services
 builder.Services.AddAuthorization();
 
 // Controllers
-
 builder.Services
     .AddControllers()
     .AddJsonOptions(options =>
@@ -79,6 +88,7 @@ builder.Services
             new JsonStringEnumConverter()
         );
     });
+
 // OpenAPI
 builder.Services.AddOpenApi();
 

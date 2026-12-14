@@ -116,8 +116,7 @@ public sealed class CalendarController : ControllerBase{
 
 
     [HttpGet("upcoming")]
-    public async Task<IActionResult> GetUpcoming(
-        [FromQuery] int days = 7,
+    public async Task<IActionResult> GetUpcoming( [FromQuery] int days = 7,
         CancellationToken cancellationToken = default){
 
         var userId = GetUserId();
