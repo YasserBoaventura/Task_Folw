@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Identity;
 
 namespace TaskFlow.Application.Services;
 using System.IdentityModel.Tokens.Jwt;
+using System.Net;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -27,60 +28,76 @@ public sealed class AuthService : IAuthService{
     private readonly IEmailService _emailService;  
     private readonly ILogger<AuthService> _logger;
      private readonly IPasswordResetCodeRepository _passwordResetCodeRepository;
-
      private readonly PasswordResetOptions _passwordResetOptions;
-
-
-    public AuthService(UserManager<ApplicationUser> userManager, IRefreshTokenRepository refreshTokenRepository,INotificationService notificationService, IPasswordResetCodeRepository passwordResetCodeRepository, IOptions<PasswordResetOptions> passwordResetOptions,
-        IOptions<JwtOptions> jwtOptions, IEmailService emailService ){ 
-            _userManager = userManager;
-            _refreshTokenRepository = refreshTokenRepository;
-            _jwtOptions = jwtOptions.Value;
-            _notificationService = notificationService;
-            _passwordResetCodeRepository = passwordResetCodeRepository; 
-            _passwordResetOptions=passwordResetOptions.Value; 
-            _emailService = emailService; 
-
-    }
-
-    public async Task<AuthResponse> RegisterAsync(RegisterRequest request,CancellationToken cancellationToken){ 
-        var email = request.Email.Trim();
-
-        var existingUser = await _userManager.FindByEmailAsync(email);
-
-        if (existingUser != null)
-            throw new InvalidOperationException(
-                "Já existe uma conta com este email.");
-
-        var user = new ApplicationUser 
-        {  
-            UserName = email,
-            Email = email,
-            FullName = request.FullName.Trim(),
-            IsActive = true,
-            EmailConfirmed = false
-        };  
-
-        var result = await _userManager.CreateAsync(user, request.Password);
-
-        if (!result.Succeeded)
-        {
-            var errors = string.Join(
-                "; ",
-                result.Errors.Select(x => x.Description));
  
-            throw new InvalidOperationException(errors);
-        }
-    //send notification  welcome 
-    await NotifyUserAsync(
-            user.Id,
-            "Bem-vindo ao TaskFlow!",
-            $"Olá {user.FullName}, a tua conta foi criada com sucesso. Estamos felizes por te receber!",
-            NotificationType.Welcome,
-            cancellationToken
-    );
-        return await CreateAuthResponseAsync(user);
+     private readonly   IEmailConfirmationCodeRepository _emailConfirmationRepository; 
+
+
+public AuthService(UserManager<ApplicationUser> userManager,
+IRefreshTokenRepository refreshTokenRepository, INotificationService   notificationService,
+    IPasswordResetCodeRepository passwordResetCodeRepository,
+    IEmailConfirmationCodeRepository emailConfirmationRepository,
+    IOptions<PasswordResetOptions> passwordResetOptions,
+    IOptions<JwtOptions> jwtOptions,
+    IEmailService emailService){ 
+    _userManager = userManager;
+    _refreshTokenRepository = refreshTokenRepository;
+    _jwtOptions = jwtOptions.Value;
+    _notificationService = notificationService;
+    _passwordResetCodeRepository = passwordResetCodeRepository;
+    _emailConfirmationRepository = emailConfirmationRepository;
+    _passwordResetOptions = passwordResetOptions.Value;
+    _emailService = emailService;
+}
+
+
+ public async Task<RegisterResponse> RegisterAsync(RegisterRequest request,CancellationToken cancellationToken){ 
+    var email = request.Email.Trim();
+
+    var existingUser = await _userManager.FindByEmailAsync(email);
+
+    if (existingUser != null)
+        throw new InvalidOperationException(
+            "Já existe uma conta com este email.");
+
+    var user = new ApplicationUser
+    {
+        UserName = email,
+        Email = email,
+        FullName = request.FullName.Trim(),
+        IsActive = true,
+        EmailConfirmed = false 
+    };
+
+    var result = await _userManager.CreateAsync(user, request.Password);
+
+    if (!result.Succeeded)
+    {
+        var errors = string.Join(
+            "; ",
+            result.Errors.Select(x => x.Description));
+
+        throw new InvalidOperationException(errors);
     }
+
+    // Send email confirmation code
+    await SendConfirmationCodeAsync(user, cancellationToken);
+
+    // Send welcome notification
+    await NotifyUserAsync(
+        user.Id,
+        "Bem-vindo ao TaskFlow!",
+        $"Olá {user.FullName}, a tua conta foi criada com sucesso. " +
+        "Confirma o teu email para começares a utilizar o TaskFlow!",
+        NotificationType.Welcome,
+        cancellationToken
+    );
+
+    return new RegisterResponse{ 
+        Email = email,
+        Message = "Conta criada com sucesso. Verifica o teu email para obteres o código de confirmação."
+    };
+}
 
     public async Task<AuthResponse> LoginAsync(LoginRequest request){
         var user = await _userManager.FindByEmailAsync(
@@ -99,10 +116,14 @@ public sealed class AuthService : IAuthService{
                 "Esta conta encontra-se desativada.");
         }
 
+        if (!user.EmailConfirmed){
+    throw new UnauthorizedAccessException(
+        "Deves confirmar o teu email antes de iniciar sessão.");
+   }
+
         return await CreateAuthResponseAsync(user);
     }
-    public Task<List<ApplicationUser>> FindAllAsync()
-    {
+    public Task<List<ApplicationUser>> FindAllAsync(){ 
         return Task.FromResult(_userManager.Users.ToList());
     }
     public async Task<AuthResponse> RefreshAsync(RefreshTokenRequest request){ 
@@ -182,11 +203,6 @@ public sealed class AuthService : IAuthService{
             ExpiresAt = accessTokenExpiresAt
         };
     }
-
-  
-
-
-
 
 public async Task ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken cancellationToken)
 {
@@ -343,6 +359,136 @@ public async Task ResetPasswordAsync(ResetPasswordRequest request, CancellationT
         cancellationToken);
 }
 
+
+public async Task ConfirmEmailAsync(ConfirmEmailRequest request,CancellationToken cancellationToken)
+{
+    var user = await _userManager.FindByEmailAsync(
+        request.Email.Trim());
+
+    if (user is null || user.EmailConfirmed)
+        throw new InvalidOperationException(
+            "Não foi possível confirmar o email.");
+
+    var confirmationCode =
+        await _emailConfirmationRepository.GetLatestAsync(
+            user.Id, cancellationToken);
+
+    if (confirmationCode is null ||
+        confirmationCode.ExpiresAt <= DateTimeOffset.UtcNow ||
+        confirmationCode.Attempts >= 5)
+    {
+        throw new InvalidOperationException(
+            "Código inválido ou expirado.");
+    }
+
+    var submittedHash = HashConfirmationCode(request.Code);
+
+    var expectedBytes = Convert.FromHexString(
+        confirmationCode.CodeHash);
+
+    var submittedBytes = Convert.FromHexString(submittedHash);
+
+    if (!CryptographicOperations.FixedTimeEquals(
+        expectedBytes, submittedBytes))
+    {
+        confirmationCode.Attempts++;
+
+        await _emailConfirmationRepository.SaveChangesAsync(
+            cancellationToken);
+
+        throw new InvalidOperationException(
+            "Código inválido ou expirado.");
+    }
+
+    var identityToken =
+        await _userManager.GenerateEmailConfirmationTokenAsync(user);
+
+    var result = await _userManager.ConfirmEmailAsync(
+        user, identityToken);
+
+    if (!result.Succeeded)
+    {
+        throw new InvalidOperationException(
+            "Não foi possível confirmar o email.");
+    }
+
+    confirmationCode.UsedAt = DateTimeOffset.UtcNow;
+
+    await _emailConfirmationRepository.SaveChangesAsync(
+        cancellationToken);
+}
+
+public async Task ResendConfirmationAsync(ResendConfirmationRequest request, CancellationToken cancellationToken)
+{
+    var user = await _userManager.FindByEmailAsync(
+        request.Email.Trim());
+
+    // Resposta genérica para não revelar se o email existe.
+    if (user is null || user.EmailConfirmed || !user.IsActive)
+        return;
+
+    await SendConfirmationCodeAsync(user, cancellationToken);
+}
+// generate Confirmation code
+    private static string GenerateConfirmationCode(){
+        return RandomNumberGenerator
+            .GetInt32(0, 1_000_000)
+            .ToString("D6");//6  numbers 
+    }
+
+    private string HashConfirmationCode(string code){ 
+        var key = Encoding.UTF8.GetBytes(
+            _passwordResetOptions.SecretKey);
+
+        using var hmac = new HMACSHA256(key);
+
+        var hash = hmac.ComputeHash(
+            Encoding.UTF8.GetBytes(code));
+
+        return Convert.ToHexString(hash);
+    }
+
+private async Task SendConfirmationCodeAsync(ApplicationUser user, CancellationToken cancellationToken){ 
+    await _emailConfirmationRepository.InvalidateActiveCodesAsync(
+        user.Id, cancellationToken);
+
+    await _emailConfirmationRepository.SaveChangesAsync(
+        cancellationToken);
+
+    var code = GenerateConfirmationCode();
+
+        var confirmationCode = new EmailConfirmationCode
+        {
+            UserId = user.Id,
+            CodeHash = HashConfirmationCode(code),
+            ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(10),
+            Attempts = 0
+        };
+
+    await _emailConfirmationRepository.AddAsync(
+        confirmationCode, cancellationToken);
+
+    await _emailConfirmationRepository.SaveChangesAsync(
+        cancellationToken);
+
+    var safeName = WebUtility.HtmlEncode(user.FullName);
+    var safeCode = WebUtility.HtmlEncode(code);
+  
+    var htmlBody = $"""
+        <h2>Confirmação de Email - TaskFlow</h2>
+        <p>Olá, {safeName}!</p>
+        <p>Utiliza o código abaixo para confirmar o teu endereço de email:</p>
+        <h1>{safeCode}</h1>
+        <p>Este código expira em 10 minutos.</p>
+        <p>Se não criaste uma conta no TaskFlow, ignora este email.</p>
+        """;
+
+    await _emailService.SendEmailAsync(
+        user.Email!,
+        "Confirmação de Email - TaskFlow",
+        htmlBody,
+        cancellationToken);
+}
 
   private string GenerateAccessToken(ApplicationUser user,DateTimeOffset expiresAt){
         var claims = new List<Claim>

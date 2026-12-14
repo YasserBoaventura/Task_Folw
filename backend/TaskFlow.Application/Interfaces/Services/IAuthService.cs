@@ -8,7 +8,7 @@ namespace TaskFlow.Application.Interfaces;
 public interface IAuthService{
 
  
-   Task<AuthResponse> RegisterAsync(RegisterRequest request,CancellationToken cancellationToken);
+ Task<RegisterResponse> RegisterAsync(RegisterRequest request,CancellationToken cancellationToken);
 
     Task<AuthResponse> LoginAsync(LoginRequest request);
 
@@ -28,5 +28,11 @@ public interface IAuthService{
         ResetPasswordRequest request,
         CancellationToken cancellationToken
     );
+Task ConfirmEmailAsync(
+    ConfirmEmailRequest request,
+    CancellationToken cancellationToken);
 
+Task ResendConfirmationAsync(
+    ResendConfirmationRequest request,
+    CancellationToken cancellationToken);
 }
