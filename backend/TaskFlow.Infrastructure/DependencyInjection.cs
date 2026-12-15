@@ -112,6 +112,9 @@ public static class DependencyInjection
 
         // Calendar
         services.AddScoped<ICalendarRepository, CalendarRepository>();
+       // EmailConfirmation
+       
+       services.AddScoped<IEmailConfirmationCodeRepository,EmailConfirmationCodeRepository>();
 
         return services;
     }

@@ -72,8 +72,7 @@ public sealed class AuthController : ControllerBase{
     [AllowAnonymous]
     public async Task<IActionResult> ResetPassword( ResetPasswordRequest request, CancellationToken cancellationToken)
     {
-        try
-        {
+        try{ 
             await _authService.ResetPasswordAsync(
                 request,
                 cancellationToken);
@@ -90,6 +89,39 @@ public sealed class AuthController : ControllerBase{
                 message = ex.Message
             });
         }
+    }
+
+[HttpPost("confirm-email")]
+[AllowAnonymous]
+public async Task<IActionResult> ConfirmEmail(ConfirmEmailRequest request,CancellationToken cancellationToken){ 
+    try{ 
+        await _authService.ConfirmEmailAsync(
+            request, cancellationToken);
+
+        return Ok(new
+        {
+            message = "Email confirmado com sucesso."
+        });
+    }
+    catch (InvalidOperationException ex){
+        return BadRequest(new
+        {
+            message = ex.Message
+        });
+    }
+}
+
+    [HttpPost("resend-confirmation")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ResendConfirmation(ResendConfirmationRequest request, CancellationToken cancellationToken){
+        
+        await _authService.ResendConfirmationAsync(
+            request, cancellationToken);
+
+        return Ok(new
+        {
+            message = "Se a conta existir e ainda não estiver confirmada, receberás um novo código."
+        });
     }
 
 
@@ -111,3 +143,4 @@ public sealed class AuthController : ControllerBase{
 }
 
 
+ 
