@@ -51,8 +51,7 @@ public sealed class ActivityLogRepository : IActivityLogRepository{
                 cancellationToken); 
     }
 
-    public async Task SaveChangesAsync(CancellationToken cancellationToken)
-    {
+    public async Task SaveChangesAsync(CancellationToken cancellationToken){ 
         await _context.SaveChangesAsync(cancellationToken);
     }
 

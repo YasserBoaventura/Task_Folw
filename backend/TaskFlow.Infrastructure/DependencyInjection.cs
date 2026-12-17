@@ -37,6 +37,9 @@ public static class DependencyInjection
 
         // Calendar
         services.AddScoped<ICalendarService, CalendarService>();
+        
+        //Logs
+        services.AddScoped<IActivityLogService, ActivityLogService>();
 
         return services;
     }
@@ -116,6 +119,8 @@ public static class DependencyInjection
        
        services.AddScoped<IEmailConfirmationCodeRepository,EmailConfirmationCodeRepository>();
 
+           services.AddScoped<IActivityLogRepository, ActivityLogRepository>();
+     
         return services;
     }
 }
