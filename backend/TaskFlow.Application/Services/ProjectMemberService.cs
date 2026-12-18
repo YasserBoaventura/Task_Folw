@@ -16,6 +16,8 @@ public sealed class ProjectMemberService : IProjectMemberService{
     private readonly IUserRepository _userRepository;
     private readonly INotificationService _notificationService;  
 
+    private readonly  IActivityLogService _activityLogService;
+
     public ProjectMemberService(
         IProjectRepository projectRepository,
         IProjectMemberRepository projectMemberRepository,
@@ -27,16 +29,16 @@ public sealed class ProjectMemberService : IProjectMemberService{
         _notificationService = notificationService;
     }
 
-    public async Task<ProjectMemberResponse> AddMemberAsync(Guid projectId,Guid requesterId,AddProjectMemberRequest request,
+    public async Task<ProjectMemberResponse> AddMemberAsync(Guid projectId,Guid requesterId, string actorName, AddProjectMemberRequest request,
         CancellationToken cancellationToken){ 
         
-        //Procurar o projeto
+
         var project = await _projectRepository.GetByIdAsync(
             projectId,
             cancellationToken) 
             ?? throw new ProjectNotFoundException();
 
-        //Verificar se o solicitante pertence ao projeto
+
         var requesterMembership = project.Members
             .FirstOrDefault(m => m.UserId == requesterId);
 
@@ -44,35 +46,33 @@ public sealed class ProjectMemberService : IProjectMemberService{
         
             throw new ProjectForbiddenException();
  
-        //Apenas Owner e Admin podem adicionar membros
         if (requesterMembership.Role != ProjectRole.Owner && requesterMembership.Role != ProjectRole.Admin){
             throw new ProjectForbiddenException();
         }
-
-        // Não permitir alterações em projetos arquivados
+ 
         if (project.IsArchived)
             throw new InvalidOperationException(
                 "Não é possível adicionar membros a um projeto arquivado.");
 
-        // Validar o papel solicitado
+ 
         if (request.Role != ProjectRole.Member && request.Role != ProjectRole.Admin){ 
             throw new ArgumentException(
                 "O papel indicado não é válido.");
         }
 
-        // Apenas o Owner pode promover alguém a Admin
+   
         if (request.Role == ProjectRole.Admin &&
             requesterMembership.Role != ProjectRole.Owner){ 
             throw new ProjectForbiddenException();
         }
 
-        // Procurar o utilizador pelo email
+       
         var user = await _userRepository.GetByEmailAsync(
             request.Email.Trim(),
             cancellationToken)
             ?? throw new UserNotFoundException();
 
-        // Verificar se já é membro
+        
         var alreadyMember = await _projectMemberRepository.ExistsAsync(
             projectId,
             user.Id,
@@ -93,7 +93,22 @@ public sealed class ProjectMemberService : IProjectMemberService{
 
         await _projectMemberRepository.SaveChangesAsync(
             cancellationToken);
-
+ await _activityLogService.RecordAsync(
+        projectId: project.Id,
+        actorUserId: requesterId,
+        actorName: actorName,
+        action: ActivityAction.MemberAdded,
+        targetType: ActivityTargetType.ProjectMember,
+        targetId: user.Id,
+        description: $"Added {user.FullName} to project '{project.Name}' as {membership.Role}",
+        changes: new
+        {
+            MemberUserId = user.Id,
+            MemberName = user.FullName,
+            Role = membership.Role
+        },
+        cancellationToken: cancellationToken
+    );
       //send notification to the new member 
             await  NotifyUserAsync(
                     membership.UserId, 

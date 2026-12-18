@@ -146,7 +146,6 @@ public sealed class TasksController : ControllerBase{
         return Ok(task);
     }
 
-
     private bool TryGetUserId(out Guid userId){  
         var userIdValue = User.FindFirstValue(
             ClaimTypes.NameIdentifier);

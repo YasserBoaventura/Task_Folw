@@ -22,54 +22,55 @@ public sealed class TaskService : ITaskService{
      _activityLogService =activityLogService;
     }
 
-    public async Task<TaskResponse> CreateAsync(Guid projectId,Guid userId, string actorName, CreateTaskRequest request, CancellationToken cancellationToken){  
-        var project = await GetProjectAsync(projectId, cancellationToken);
+    public async Task<TaskResponse> CreateAsync(Guid projectId,Guid userId,string actorName,
+    CreateTaskRequest request,  CancellationToken cancellationToken)
+ {
+    var project = await GetProjectAsync(
+        projectId,
+        cancellationToken);
 
-        var membership = GetMembership(project, userId);
+    var membership = GetMembership(project, userId);
 
-        if (project.IsArchived)
-            throw new InvalidOperationException(
-                "Não é possível criar tarefas num projeto arquivado.");
+    if (project.IsArchived)
+        throw new InvalidOperationException(
+            "Não é possível criar tarefas num projeto arquivado.");
 
-        ValidateDates(request.StartDate, request.DueDate);
+    ValidateDates(request.StartDate, request.DueDate);
+
+    // Validate task assignment.
+    if (request.AssignedToId.HasValue &&!project.Members.Any(m =>
+            m.UserId == request.AssignedToId.Value)){ 
+        throw new TaskAssignmentException();
+    }
+
+ var position = await _taskRepository.GetNextPositionAsync(
+        projectId,
+        cancellationToken);
 
 
-        if (request.AssignedToId.HasValue &&
-            !project.Members.Any(m =>
-                m.UserId == request.AssignedToId.Value))
-        {
-            throw new TaskAssignmentException();
-        }
+    var task = new TaskItem { 
+        ProjectId = projectId,
+        CreatedById = userId,
+        AssignedToId = request.AssignedToId,
+        Title = request.Title.Trim(),
+        Description = request.Description,
+        Status = StatusTask.ToDo,
+        Priority = request.Priority,
+        StartDate = request.StartDate,
+        DueDate = request.DueDate,
+        Position = position
+    };
 
-        var position = await _taskRepository.GetNextPositionAsync(
-            projectId, cancellationToken);
+    
+    await _taskRepository.AddAsync(
+        task,
+        cancellationToken);
 
-        var task = new TaskItem{
-            ProjectId = projectId,
-            CreatedById = userId,
-            AssignedToId = request.AssignedToId,
-            Title = request.Title.Trim(),
-            Description = request.Description,
-            Status = StatusTask.ToDo,
-            Priority = request.Priority,
-            StartDate = request.StartDate,
-            DueDate = request.DueDate,
-            Position = position
-        };
+    await _taskRepository.SaveChangesAsync(
+        cancellationToken);
 
-        await _taskRepository.AddAsync(task, cancellationToken);
-        await _taskRepository.SaveChangesAsync(cancellationToken);
-
-      //send notification  user atributed to the task
-        if (request.AssignedToId.HasValue){  
-          await NotifyUserAsync(
-           request.AssignedToId.Value,
-             "Nova tarefa atribuída",
-            $"Foi-te atribuída a tarefa: {request.Title}.",
-            NotificationType.TaskAssigned,
-           cancellationToken);
-
-            await _activityLogService.RecordAsync(
+    // Record activity.
+    await _activityLogService.RecordAsync(
         projectId: project.Id,
         actorUserId: userId,
         actorName: actorName,
@@ -86,12 +87,22 @@ public sealed class TaskService : ITaskService{
             task.StartDate,
             task.DueDate
         },
-    cancellationToken: cancellationToken
-);
+        cancellationToken: cancellationToken
+    );
 
-}
-        return MapToResponse(task);
+    // Notify assigned user.
+    if (request.AssignedToId.HasValue)
+    {
+        await NotifyUserAsync(
+            request.AssignedToId.Value,
+            "Nova tarefa atribuída",
+            $"Foi-te atribuída a tarefa: {task.Title}.",
+            NotificationType.TaskAssigned,
+            cancellationToken);
     }
+
+    return MapToResponse(task);
+}
 
     public async Task<List<TaskResponse>> GetByProjectAsync(Guid projectId,Guid userId,
         CancellationToken cancellationToken){
