@@ -24,13 +24,16 @@ public sealed class CommentController : ControllerBase{
         [FromBody] CreateCommentRequest request,
         CancellationToken cancellationToken)
     {
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
+       if (!TryGetUserId(out var userId) || !TryGetUserName(out var actorName)){ 
+
+             return Unauthorized();
+}
 
         var comment = await _commentService.CreateAsync(
             projectId,
             taskId,
             userId,
+            actorName, 
             request,
             cancellationToken);
 
@@ -82,16 +85,17 @@ public sealed class CommentController : ControllerBase{
         Guid commentId,
         [FromBody] UpdateCommentRequest request,
         CancellationToken cancellationToken){
+ if (!TryGetUserId(out var userId) || !TryGetUserName(out var actorName)){ 
 
-          
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
+             return Unauthorized();
+}
 
         var comment = await _commentService.UpdateAsync(
             projectId,
             taskId,
             commentId,
             userId,
+            actorName,
             request,
             cancellationToken);
 
@@ -102,27 +106,36 @@ public sealed class CommentController : ControllerBase{
     public async Task<IActionResult> Delete(Guid projectId, Guid taskId, Guid commentId,
         CancellationToken cancellationToken)
     {
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
+       if (!TryGetUserId(out var userId) || !TryGetUserName(out var actorName)){ 
 
+             return Unauthorized();
+}
         await _commentService.DeleteAsync(
             projectId,
             taskId,
             commentId,
             userId,
+            actorName, 
             cancellationToken);
 
         return NoContent();
     }
 
 
-    
-    private bool TryGetUserId(out Guid userId){
+        private bool TryGetUserId(out Guid userId){ 
         var userIdValue = User.FindFirstValue(
             ClaimTypes.NameIdentifier);
 
         return Guid.TryParse(userIdValue, out userId);
     }
+    private bool TryGetUserName(out string userName){
+        var userNameValue = User.FindFirstValue(
+            ClaimTypes.Name);
+
+        userName = userNameValue?.Trim() ?? string.Empty;
+
+        return !string.IsNullOrWhiteSpace(userName);
+}
 }
 
 

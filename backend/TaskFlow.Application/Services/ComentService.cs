@@ -15,59 +15,85 @@ public sealed class CommentService: ICommentService{
 
     private readonly ICommentRepository _commentRepository;
     private readonly INotificationService _notificationService;
-    public CommentService(ICommentRepository commentRepository, INotificationService notificationService ){
+
+    private readonly IActivityLogService _activityLogService;
+    public CommentService(ICommentRepository commentRepository,
+    IActivityLogService activityLogService, INotificationService notificationService ){
         _commentRepository = commentRepository;
         _notificationService = notificationService;
+         _activityLogService =activityLogService; 
     }
 
-    public async Task<CommentResponse> CreateAsync(
-        Guid projectId,
-        Guid taskId,
-        Guid userId,
-        CreateCommentRequest request,
-        CancellationToken cancellationToken){
-        var (project, task, membership) = await GetContextAsync(
-            projectId, taskId, userId, cancellationToken);
-
-        if (project.IsArchived)
-            throw new InvalidOperationException(
-                "Não é possível comentar em tarefas de um projeto arquivado.");
-
-        var content = request.Content?.Trim();
-
-        if (string.IsNullOrWhiteSpace(content))
-            throw new InvalidCommentException();
-
-        var comment = new Comment
-        {
-            TaskId = task.Id,
-            UserId = userId,
-            Content = content
-        };
-
-        await _commentRepository.AddAsync(
-            comment, cancellationToken);
-
-        await _commentRepository.SaveChangesAsync(
-            cancellationToken);
-
-        // O nome do autor vem do utilizador autenticado.
-        comment.User = membership.User;
-        if (task.CreatedById != userId)
-        {
-            await _notificationService.CreateAsync(
-                new CreateNotificationRequest
-                {
-                    UserId = task.CreatedById,
-            Title = "Novo comentário",
-            Message = $"Foi adicionado um comentário à tarefa {task.Title}.",
-            Type = NotificationType.TaskCommented,
-            SendEmail = true
-        },
+  public async Task<CommentResponse> CreateAsync(Guid projectId,Guid taskId,Guid userId,
+    string actorName,
+    CreateCommentRequest request,
+    CancellationToken cancellationToken){ 
+    var (project, task, membership) = await GetContextAsync(
+        projectId,
+        taskId,
+        userId,
         cancellationToken);
-}
-        return MapToResponse(comment);
+
+    if (project.IsArchived)
+        throw new InvalidOperationException(
+            "Não é possível comentar em tarefas de um projeto arquivado.");
+
+    var content = request.Content?.Trim();
+
+    if (string.IsNullOrWhiteSpace(content))
+        throw new InvalidCommentException();
+
+    var comment = new Comment
+    {
+        TaskId = task.Id,
+        UserId = userId,
+        Content = content
+    };
+
+    await _commentRepository.AddAsync(
+        comment,
+        cancellationToken);
+
+    await _commentRepository.SaveChangesAsync(
+        cancellationToken);
+
+    // Record activity
+    await _activityLogService.RecordAsync(
+        projectId: project.Id,
+        actorUserId: userId,
+        actorName: actorName,
+        action: ActivityAction.CommentAdded,
+        targetType: ActivityTargetType.Comment,
+        targetId: comment.Id,
+        description: $"Added a comment to task '{task.Title}'",
+        changes: new
+        {
+            CommentId = comment.Id,
+            TaskId = task.Id
+        },
+        cancellationToken: cancellationToken
+    );
+
+    // Load author for response mapping
+    comment.User = membership.User;
+
+    // Notify task creator
+    if (task.CreatedById != userId)
+    {
+        await _notificationService.CreateAsync(
+            new CreateNotificationRequest
+            {
+                UserId = task.CreatedById,
+                Title = "Novo comentário",
+                Message = $"Foi adicionado um comentário à tarefa {task.Title}.",
+                Type = NotificationType.TaskCommented,
+                SendEmail = true
+            },
+            cancellationToken);
     }
+
+    return MapToResponse(comment);
+}
 
     public async Task<List<CommentResponse>> GetByTaskAsync(
         Guid projectId,
@@ -100,22 +126,25 @@ public sealed class CommentService: ICommentService{
         return MapToResponse(comment);
     }
 
-    public async Task<CommentResponse> UpdateAsync(
-        Guid projectId,
-        Guid taskId,
-        Guid commentId,
-        Guid userId,
-        UpdateCommentRequest request,
-        CancellationToken cancellationToken){
-        var (project, task, membership) = await GetContextAsync(
-            projectId, taskId, userId, cancellationToken);
+public async Task<CommentResponse> UpdateAsync(Guid projectId,Guid taskId,Guid commentId,
+    Guid userId,
+    string actorName,
+    UpdateCommentRequest request,
+    CancellationToken cancellationToken){
+    var (project, task, membership) = await GetContextAsync(
+        projectId,
+        taskId,
+        userId,
+        cancellationToken);
 
         if (project.IsArchived)
             throw new InvalidOperationException(
                 "Não é possível editar comentários de um projeto arquivado.");
 
         var comment = await GetCommentAsync(
-            taskId, commentId, cancellationToken);
+            taskId,
+            commentId,
+            cancellationToken);
 
         if (comment.UserId != userId)
             throw new CommentForbiddenException();
@@ -125,41 +154,87 @@ public sealed class CommentService: ICommentService{
         if (string.IsNullOrWhiteSpace(content))
             throw new InvalidCommentException();
 
-        comment.Content = content;
+    var oldContent = comment.Content;
+
+    comment.Content = content;
 
         await _commentRepository.SaveChangesAsync(
             cancellationToken);
+
+        // Record activity
+        await _activityLogService.RecordAsync(
+            projectId: project.Id,
+            actorUserId: userId,
+            actorName: actorName,
+            action: ActivityAction.Updated,
+            targetType: ActivityTargetType.Comment,
+            targetId: comment.Id,
+            description: $"Updated a comment on task '{task.Title}'",
+            changes: new
+            {
+                CommentId = comment.Id,
+                TaskId = task.Id,
+                ContentChanged = oldContent != content
+            },
+            cancellationToken: cancellationToken
+        );
 
         return MapToResponse(comment);
-    }
-
+}
     public async Task DeleteAsync(
-        Guid projectId,
-        Guid taskId,
-        Guid commentId,
-        Guid userId,
-        CancellationToken cancellationToken){  
-        var (_, _, membership) = await GetContextAsync(
-            projectId, taskId, userId, cancellationToken);
+    Guid projectId,
+    Guid taskId,
+    Guid commentId,
+    Guid userId,
+    string actorName,
+    CancellationToken cancellationToken)
+{
+    var (project, task, membership) = await GetContextAsync(
+        projectId,
+        taskId,
+        userId,
+        cancellationToken);
 
-        var comment = await GetCommentAsync(
-            taskId, commentId, cancellationToken);
+    var comment = await GetCommentAsync(
+        taskId,
+        commentId,
+        cancellationToken);
 
-        var isAuthor = comment.UserId == userId;
+    var isAuthor = comment.UserId == userId;
 
-        var isOwnerOrAdmin =
-            membership.Role == ProjectRole.Owner ||
-            membership.Role == ProjectRole.Admin;
+    var isOwnerOrAdmin =
+        membership.Role == ProjectRole.Owner ||
+        membership.Role == ProjectRole.Admin;
 
-        if (!isAuthor && !isOwnerOrAdmin)
-            throw new CommentForbiddenException();
+    if (!isAuthor && !isOwnerOrAdmin)
+        throw new CommentForbiddenException();
 
-        _commentRepository.Delete(comment);
+    // Preserve identifiers before deletion
+    var deletedCommentId = comment.Id;
+    var deletedTaskId = task.Id;
 
-        await _commentRepository.SaveChangesAsync(
-            cancellationToken);
-    }
+    _commentRepository.Delete(comment);
 
+    await _commentRepository.SaveChangesAsync(
+        cancellationToken);
+
+    // Record activity
+    await _activityLogService.RecordAsync(
+        projectId: project.Id,
+        actorUserId: userId,
+        actorName: actorName,
+        action: ActivityAction.CommentDeleted,
+        targetType: ActivityTargetType.Comment,
+        targetId: deletedCommentId,
+        description: $"Deleted a comment from task '{task.Title}'",
+        changes: new
+        {
+            CommentId = deletedCommentId,
+            TaskId = deletedTaskId
+        },
+        cancellationToken: cancellationToken
+    );
+}
     private async Task<(Project Project, TaskItem Task, ProjectMember Membership)>
         GetContextAsync(
             Guid projectId,

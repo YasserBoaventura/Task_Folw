@@ -22,11 +22,12 @@ public sealed class ProjectMemberService : IProjectMemberService{
         IProjectRepository projectRepository,
         IProjectMemberRepository projectMemberRepository,
         IUserRepository userRepository,
-        INotificationService notificationService){ 
+        INotificationService notificationService, IActivityLogService activityLogService){ 
         _projectRepository = projectRepository;
         _projectMemberRepository = projectMemberRepository;
         _userRepository = userRepository;
         _notificationService = notificationService;
+     _activityLogService =activityLogService ; 
     }
 
     public async Task<ProjectMemberResponse> AddMemberAsync(Guid projectId,Guid requesterId, string actorName, AddProjectMemberRequest request,
@@ -93,6 +94,7 @@ public sealed class ProjectMemberService : IProjectMemberService{
 
         await _projectMemberRepository.SaveChangesAsync(
             cancellationToken);
+
  await _activityLogService.RecordAsync(
         projectId: project.Id,
         actorUserId: requesterId,

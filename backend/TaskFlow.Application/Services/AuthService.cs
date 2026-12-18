@@ -29,6 +29,8 @@ public sealed class AuthService : IAuthService{
     private readonly ILogger<AuthService> _logger;
      private readonly IPasswordResetCodeRepository _passwordResetCodeRepository;
      private readonly PasswordResetOptions _passwordResetOptions;
+
+     private readonly IActivityLogService _activityLogService; 
  
      private readonly   IEmailConfirmationCodeRepository _emailConfirmationRepository; 
 
@@ -37,6 +39,7 @@ public AuthService(UserManager<ApplicationUser> userManager,
 IRefreshTokenRepository refreshTokenRepository, INotificationService   notificationService,
     IPasswordResetCodeRepository passwordResetCodeRepository,
     IEmailConfirmationCodeRepository emailConfirmationRepository,
+    IActivityLogService activityLogService,
     IOptions<PasswordResetOptions> passwordResetOptions,
     IOptions<JwtOptions> jwtOptions,
     IEmailService emailService){ 
@@ -48,6 +51,7 @@ IRefreshTokenRepository refreshTokenRepository, INotificationService   notificat
     _emailConfirmationRepository = emailConfirmationRepository;
     _passwordResetOptions = passwordResetOptions.Value;
     _emailService = emailService;
+    _activityLogService = activityLogService; 
 }
 
 
@@ -60,8 +64,7 @@ IRefreshTokenRepository refreshTokenRepository, INotificationService   notificat
         throw new InvalidOperationException(
             "Já existe uma conta com este email.");
 
-    var user = new ApplicationUser
-    {
+    var user = new ApplicationUser{ 
         UserName = email,
         Email = email,
         FullName = request.FullName.Trim(),
