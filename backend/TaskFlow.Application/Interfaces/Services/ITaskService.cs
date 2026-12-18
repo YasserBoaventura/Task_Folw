@@ -8,6 +8,7 @@ public interface ITaskService{
     Task<TaskResponse> CreateAsync(
         Guid projectId,
         Guid userId,
+        string actorName,
         CreateTaskRequest request,
         CancellationToken cancellationToken);
 
@@ -26,6 +27,7 @@ public interface ITaskService{
         Guid projectId,
         Guid taskId,
         Guid userId,
+        string actorName,
         UpdateTaskRequest request,
         CancellationToken cancellationToken);
 
@@ -33,12 +35,14 @@ public interface ITaskService{
         Guid projectId,
         Guid taskId,
         Guid userId,
+        string actorName,
         CancellationToken cancellationToken);
 
     Task<TaskResponse> UpdateStatusAsync(
         Guid projectId,
         Guid taskId,
         Guid userId,
+        string actorName,
         UpdateTaskStatusRequest request,
         CancellationToken cancellationToken);
 
@@ -46,6 +50,7 @@ public interface ITaskService{
         Guid projectId,
         Guid taskId,
         Guid userId,
+        string actorName,
         AssignTaskRequest request,
         CancellationToken cancellationToken);
 }

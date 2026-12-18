@@ -14,64 +14,95 @@ public sealed class TaskService : ITaskService{
 
     private readonly ITaskRepository _taskRepository;
     private readonly INotificationService _notificationService;
-
+    private readonly IActivityLogService _activityLogService;
   
-    public TaskService(ITaskRepository taskRepository, INotificationService notificationService){ 
+    public TaskService(ITaskRepository taskRepository, INotificationService notificationService,IActivityLogService activityLogService){ 
         _taskRepository = taskRepository;
         _notificationService = notificationService;
+     _activityLogService =activityLogService;
     }
 
-    public async Task<TaskResponse> CreateAsync(Guid projectId,Guid userId,CreateTaskRequest request, CancellationToken cancellationToken){  
-        var project = await GetProjectAsync(projectId, cancellationToken);
+    public async Task<TaskResponse> CreateAsync(Guid projectId,Guid userId,string actorName,
+    CreateTaskRequest request,  CancellationToken cancellationToken)
+ {
+    var project = await GetProjectAsync(
+        projectId,
+        cancellationToken);
 
-        var membership = GetMembership(project, userId);
+    var membership = GetMembership(project, userId);
 
-        if (project.IsArchived)
-            throw new InvalidOperationException(
-                "Não é possível criar tarefas num projeto arquivado.");
+    if (project.IsArchived)
+        throw new InvalidOperationException(
+            "Não é possível criar tarefas num projeto arquivado.");
 
-        ValidateDates(request.StartDate, request.DueDate);
+    ValidateDates(request.StartDate, request.DueDate);
+
+    // Validate task assignment.
+    if (request.AssignedToId.HasValue &&!project.Members.Any(m =>
+            m.UserId == request.AssignedToId.Value)){ 
+        throw new TaskAssignmentException();
+    }
+
+ var position = await _taskRepository.GetNextPositionAsync(
+        projectId,
+        cancellationToken);
 
 
-        if (request.AssignedToId.HasValue &&
-            !project.Members.Any(m =>
-                m.UserId == request.AssignedToId.Value))
+    var task = new TaskItem { 
+        ProjectId = projectId,
+        CreatedById = userId,
+        AssignedToId = request.AssignedToId,
+        Title = request.Title.Trim(),
+        Description = request.Description,
+        Status = StatusTask.ToDo,
+        Priority = request.Priority,
+        StartDate = request.StartDate,
+        DueDate = request.DueDate,
+        Position = position
+    };
+
+    
+    await _taskRepository.AddAsync(
+        task,
+        cancellationToken);
+
+    await _taskRepository.SaveChangesAsync(
+        cancellationToken);
+
+    // Record activity.
+    await _activityLogService.RecordAsync(
+        projectId: project.Id,
+        actorUserId: userId,
+        actorName: actorName,
+        action: ActivityAction.Created,
+        targetType: ActivityTargetType.TaskItem,
+        targetId: task.Id,
+        description: $"Created task '{task.Title}'",
+        changes: new
         {
-            throw new TaskAssignmentException();
-        }
+            task.Title,
+            task.Priority,
+            task.Status,
+            task.AssignedToId,
+            task.StartDate,
+            task.DueDate
+        },
+        cancellationToken: cancellationToken
+    );
 
-        var position = await _taskRepository.GetNextPositionAsync(
-            projectId, cancellationToken);
-
-        var task = new TaskItem{
-            ProjectId = projectId,
-            CreatedById = userId,
-            AssignedToId = request.AssignedToId,
-            Title = request.Title.Trim(),
-            Description = request.Description,
-            Status = StatusTask.ToDo,
-            Priority = request.Priority,
-            StartDate = request.StartDate,
-            DueDate = request.DueDate,
-            Position = position
-        };
-
-        await _taskRepository.AddAsync(task, cancellationToken);
-        await _taskRepository.SaveChangesAsync(cancellationToken);
-
-      //send notification  user atributed to the task
-        if (request.AssignedToId.HasValue){  
-          await NotifyUserAsync(
-           request.AssignedToId.Value,
-             "Nova tarefa atribuída",
-            $"Foi-te atribuída a tarefa: {request.Title}.",
+    // Notify assigned user.
+    if (request.AssignedToId.HasValue)
+    {
+        await NotifyUserAsync(
+            request.AssignedToId.Value,
+            "Nova tarefa atribuída",
+            $"Foi-te atribuída a tarefa: {task.Title}.",
             NotificationType.TaskAssigned,
-           cancellationToken);
-
-}
-
-        return MapToResponse(task);
+            cancellationToken);
     }
+
+    return MapToResponse(task);
+}
 
     public async Task<List<TaskResponse>> GetByProjectAsync(Guid projectId,Guid userId,
         CancellationToken cancellationToken){
@@ -101,7 +132,7 @@ public sealed class TaskService : ITaskService{
         return MapToResponse(task);
     }
 
-    public async Task<TaskResponse> UpdateAsync(Guid projectId,Guid taskId,Guid userId,UpdateTaskRequest request,CancellationToken cancellationToken){     
+    public async Task<TaskResponse> UpdateAsync(Guid projectId,Guid taskId,Guid userId,string actorName, UpdateTaskRequest request,CancellationToken cancellationToken){     
         var project = await GetProjectAsync(projectId, cancellationToken);
 
         var membership = GetMembership(project, userId);
@@ -115,17 +146,33 @@ public sealed class TaskService : ITaskService{
 
         ValidateDates(request.StartDate, request.DueDate);
 
+
+        var oldValues = new
+        {
+            task.Title,
+            task.Description,
+            task.Priority,
+            task.StartDate,
+            task.DueDate
+        };
         task.Title = request.Title.Trim();
         task.Description = request.Description;
         task.Priority = request.Priority;
         task.StartDate = request.StartDate;
         task.DueDate = request.DueDate;
 
-        await _taskRepository.SaveChangesAsync(cancellationToken);
-        // Notifica o responsável pela tarefa.
-        if (task.AssignedToId.HasValue &&
-            task.AssignedToId.Value != userId)
+        var newValues = new
         {
+            task.Title,
+            task.Description,
+            task.Priority,
+            task.StartDate,
+            task.DueDate
+        };
+        await _taskRepository.SaveChangesAsync(cancellationToken);
+
+        // Notifica o responsável pela tarefa.
+        if (task.AssignedToId.HasValue && task.AssignedToId.Value != userId){
             await NotifyUserAsync(
                 task.AssignedToId.Value,
                 "Tarefa actualizada",
@@ -134,79 +181,115 @@ public sealed class TaskService : ITaskService{
                 cancellationToken);
         }
 
+    await _activityLogService.RecordAsync(
+        projectId: task.ProjectId,
+        actorUserId: userId,
+        actorName: actorName,
+        action: ActivityAction.Updated,
+        targetType: ActivityTargetType.TaskItem,
+        targetId: task.Id,
+        description: $"Updated task '{task.Title}'",
+        
+        changes: new{
+            OldValues = oldValues,
+            NewValues = newValues
+        },
+        cancellationToken: cancellationToken
+    );
         return MapToResponse(task);
     }
     
 
-    public async Task DeleteAsync(Guid projectId,Guid taskId,Guid userId,
-        CancellationToken cancellationToken)
-    {
-        var project = await GetProjectAsync(projectId, cancellationToken);
+    
+public async Task DeleteAsync(Guid projectId,Guid taskId,Guid userId,string actorName,
+    CancellationToken cancellationToken){  
 
-        var membership = GetMembership(project, userId);
+    var project = await GetProjectAsync(
+        projectId,
+        cancellationToken);
 
-        var task = await GetTaskAsync(
-            projectId, taskId, cancellationToken);
+    var membership = GetMembership(project, userId);
 
-        EnsureCanManageTask(task, membership, userId);
-        EnsureProjectNotArchived(project);
+    var task = await GetTaskAsync(
+        projectId,
+        taskId,
+        cancellationToken);
 
-        var title = task.Title;
-        var recipients = new HashSet<Guid>();
-       
-        if (task.CreatedById != userId)
-            recipients.Add(task.CreatedById);
+    EnsureCanManageTask(task, membership, userId);
+    EnsureProjectNotArchived(project);
 
-        if (task.AssignedToId.HasValue &&
-            task.AssignedToId.Value != userId)
-        {
-            recipients.Add(task.AssignedToId.Value);
-        }
+    var recipients = new HashSet<Guid>();
 
-        _taskRepository.Delete(task);
+    if (task.CreatedById != userId)
+        recipients.Add(task.CreatedById);
 
-        await _taskRepository.SaveChangesAsync(cancellationToken);
-
-        foreach (var recipientId in recipients)
-        { 
-                Console.WriteLine($"Sending notification to: {recipientId}");
-            await NotifyUserAsync(
-                recipientId,
-                "Tarefa eliminada",
-                $"A tarefa '{title}' foi eliminada do projeto.",
-                NotificationType.TaskDeleted,
-                cancellationToken);
-        }
+    if (task.AssignedToId.HasValue && task.AssignedToId.Value != userId){ 
+        recipients.Add(task.AssignedToId.Value);
     }
 
-    public async Task<TaskResponse> UpdateStatusAsync(
-        Guid projectId,
-        Guid taskId,
-        Guid userId,
-        UpdateTaskStatusRequest request,
-        CancellationToken cancellationToken)
+    // Capture task information before deletion.
+    var taskSnapshot = new{ 
+        task.Title,
+        task.Status,
+        task.Priority,
+        task.AssignedToId
+    };
+
+    var deletedTaskId = task.Id;
+    var deletedProjectId = task.ProjectId;
+
+
+    _taskRepository.Delete(task);
+
+    await _taskRepository.SaveChangesAsync(
+        cancellationToken);
+
+    // Record activity.
+    await _activityLogService.RecordAsync(
+        projectId: deletedProjectId,
+        actorUserId: userId,
+        actorName: actorName,
+        action: ActivityAction.Deleted,
+        targetType: ActivityTargetType.TaskItem,
+        targetId: deletedTaskId,
+        description: $"Deleted task '{taskSnapshot.Title}'",
+        changes: taskSnapshot,
+        cancellationToken: cancellationToken
+    );
+
+    foreach (var recipientId in recipients)
     {
-        var project = await GetProjectAsync(projectId, cancellationToken);
+        await NotifyUserAsync(
+            recipientId,
+            "Tarefa eliminada",
+            $"A tarefa '{taskSnapshot.Title}' foi eliminada do projeto.",
+            NotificationType.TaskDeleted,
+            cancellationToken);
+    }
+}
+
+    public async Task<TaskResponse> UpdateStatusAsync(Guid projectId,Guid taskId,Guid userId, string actorName, 
+        UpdateTaskStatusRequest request,CancellationToken cancellationToken){
+
+         var project = await GetProjectAsync(projectId, cancellationToken);
 
         var membership = GetMembership(project, userId);
 
-        var task = await GetTaskAsync(
-            projectId, taskId, cancellationToken);
+        var task = await GetTaskAsync(projectId, taskId, cancellationToken);
 
         EnsureCanManageTask(task, membership, userId);
         EnsureProjectNotArchived(project);
-
+       var oldStatus = task.Status;
         task.Status = request.Status;
+        
 
         await _taskRepository.SaveChangesAsync(cancellationToken);
 
         var recipients = new HashSet<Guid>();
 
-            if (task.CreatedById != userId)
-                recipients.Add(task.CreatedById);
+            if (task.CreatedById != userId) recipients.Add(task.CreatedById);
 
-            if (task.AssignedToId.HasValue &&
-                task.AssignedToId.Value != userId)
+            if (task.AssignedToId.HasValue && task.AssignedToId.Value != userId)
             {
                 recipients.Add(task.AssignedToId.Value);
             }
@@ -221,12 +304,27 @@ public sealed class TaskService : ITaskService{
                     cancellationToken);
             }
 
+ await _activityLogService.RecordAsync(
+            projectId: projectId,
+            actorUserId: userId,
+            actorName: actorName,
+            action: ActivityAction.StatusChanged,
+            targetType: ActivityTargetType.TaskItem,
+            targetId: task.Id,
+            description: $"Changed status of task '{task.Title}' from {oldStatus} to {task.Status}",
+            changes: new
+            {
+                OldStatus = oldStatus,
+                NewStatus = task.Status
+            },
+            cancellationToken: cancellationToken
+        );
+
         return MapToResponse(task);
     }
 
-   public async Task<TaskResponse> AssignAsync(Guid projectId,Guid taskId,Guid userId,
-        AssignTaskRequest request,
-        CancellationToken cancellationToken)
+   public async Task<TaskResponse> AssignAsync(Guid projectId,Guid taskId,Guid userId,string actorName,
+        AssignTaskRequest request,CancellationToken cancellationToken)
     {
 
     var project = await GetProjectAsync(projectId, cancellationToken);
@@ -241,8 +339,7 @@ public sealed class TaskService : ITaskService{
     var task = await GetTaskAsync(
         projectId, taskId, cancellationToken);
 
-    if (request.AssignedToId.HasValue &&
-        !project.Members.Any(m =>
+    if (request.AssignedToId.HasValue && !project.Members.Any(m =>
             m.UserId == request.AssignedToId.Value))
     {
         throw new TaskAssignmentException();
@@ -259,6 +356,30 @@ public sealed class TaskService : ITaskService{
 
     await _taskRepository.SaveChangesAsync(cancellationToken);
 
+
+        var action = newAssigneeId.HasValue
+            ? ActivityAction.Assigned
+            : ActivityAction.Unassigned;
+
+        var description = newAssigneeId.HasValue
+            ? $"Assigned task '{task.Title}'"
+            : $"Unassigned task '{task.Title}'";
+
+        await _activityLogService.RecordAsync(
+            projectId: task.ProjectId,
+            actorUserId: userId,
+            actorName: actorName,
+            action: action,
+            targetType: ActivityTargetType.TaskItem,
+            targetId: task.Id,
+            description: description,
+            changes: new
+            {
+                OldAssigneeId = previousAssigneeId,
+                NewAssigneeId = newAssigneeId
+            },
+            cancellationToken: cancellationToken
+);
     // Notifica o responsável anterior.
     if (previousAssigneeId.HasValue &&
         previousAssigneeId.Value != userId)
