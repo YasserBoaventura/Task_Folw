@@ -21,16 +21,18 @@ public sealed class TasksController : ControllerBase{
       
 
     [HttpPost]
-    public async Task<ActionResult<TaskResponse>> Create(
-        Guid projectId,
-        [FromBody] CreateTaskRequest request,
-        CancellationToken cancellationToken){
-        if (!TryGetUserId(out var userId))
+    public async Task<ActionResult<TaskResponse>> Create(Guid projectId,[FromBody] CreateTaskRequest request,
+         CancellationToken cancellationToken){
+
+            if (!TryGetUserId(out var userId) || !TryGetUserName(out var actorName)){ 
+
             return Unauthorized();
+        }
 
         var task = await _taskService.CreateAsync(
             projectId,
             userId,
+            actorName,
             request,
             cancellationToken);
 
@@ -41,9 +43,7 @@ public sealed class TasksController : ControllerBase{
     }
 
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<TaskResponse>>> GetByProject(
-        Guid projectId,
-        CancellationToken cancellationToken){  
+    public async Task<ActionResult<IEnumerable<TaskResponse>>> GetByProject(Guid projectId,CancellationToken cancellationToken){  
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 
@@ -70,18 +70,17 @@ public sealed class TasksController : ControllerBase{
         return Ok(task);
     }
     [HttpPut("{id:guid}")]
-    public async Task<ActionResult<TaskResponse>> Update(
-        Guid projectId,
-        Guid id,
-        [FromBody] UpdateTaskRequest request,
+    public async Task<ActionResult<TaskResponse>> Update(Guid projectId,Guid id, [FromBody] UpdateTaskRequest request,
         CancellationToken cancellationToken){     
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
+         if (!TryGetUserId(out var userId) || !TryGetUserName(out var actorName)){ 
 
+          return Unauthorized();
+}
         var task = await _taskService.UpdateAsync(
             projectId,
             id,
             userId,
+            actorName, 
             request,
             cancellationToken);
 
@@ -90,13 +89,17 @@ public sealed class TasksController : ControllerBase{
 
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid projectId,Guid id, CancellationToken cancellationToken){
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
+          
+          if (!TryGetUserId(out var userId) || !TryGetUserName(out var actorName)){ 
+
+        return Unauthorized();
+}
 
         await _taskService.DeleteAsync(
             projectId,
             id,
-            userId, 
+            userId,
+            actorName,  
             cancellationToken);
 
         return NoContent();
@@ -109,13 +112,16 @@ public sealed class TasksController : ControllerBase{
         [FromBody] UpdateTaskStatusRequest request,
         CancellationToken cancellationToken){ 
 
-        if (!TryGetUserId(out var userId))
+       if (!TryGetUserId(out var userId) || !TryGetUserName(out var actorName)){ 
+
             return Unauthorized();
+        }
 
         var task = await _taskService.UpdateStatusAsync(
             projectId,
             id,
             userId,
+            actorName, 
             request,
             cancellationToken);
 
@@ -123,18 +129,17 @@ public sealed class TasksController : ControllerBase{
     }
 
     [HttpPatch("{id:guid}/assignee")]
-    public async Task<ActionResult<TaskResponse>> Assign(
-        Guid projectId,
-        Guid id,
-        [FromBody] AssignTaskRequest request,
+    public async Task<ActionResult<TaskResponse>> Assign(Guid projectId,Guid id, [FromBody] AssignTaskRequest request,
         CancellationToken cancellationToken){
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
+      if (!TryGetUserId(out var userId) || !TryGetUserName(out var actorName)){ 
 
+    return Unauthorized();
+}
         var task = await _taskService.AssignAsync(
             projectId,
             id,
             userId,
+            actorName, 
             request,
             cancellationToken);
 
@@ -148,5 +153,12 @@ public sealed class TasksController : ControllerBase{
 
         return Guid.TryParse(userIdValue, out userId);
     }
+   private bool TryGetUserName(out string userName){
+        var userNameValue = User.FindFirstValue(
+            ClaimTypes.Name);
 
+        userName = userNameValue?.Trim() ?? string.Empty;
+
+        return !string.IsNullOrWhiteSpace(userName);
+}
 }

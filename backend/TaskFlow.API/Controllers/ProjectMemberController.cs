@@ -13,16 +13,15 @@ public sealed class ProjectMemberController: ControllerBase{
 
     private readonly IProjectMemberService _projectMemberService;
 
-      public ProjectMemberController(
-          IProjectMemberService projectMemberService){ 
+      public ProjectMemberController(IProjectMemberService projectMemberService){ 
           _projectMemberService = projectMemberService;
-      }
-
+      } 
+ 
     [HttpPost] 
     public async Task<ActionResult<ProjectMemberResponse>> AddMember(Guid projectId,[FromBody] AddProjectMemberRequest request,
        CancellationToken cancellationToken) {
 
-        var userIdValue = User.FindFirstValue(
+        var userIdValue = User.FindFirstValue( 
             ClaimTypes.NameIdentifier);
 
         if (!Guid.TryParse(userIdValue, out var userId))

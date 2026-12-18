@@ -18,14 +18,16 @@ public sealed class ProjectsController : ControllerBase{
     }
 
     [HttpPost]
-    public async Task<ActionResult<ProjectResponse>> Create(
-        [FromBody] CreateProjectRequest request,
-        CancellationToken cancellationToken){ 
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
+    public async Task<ActionResult<ProjectResponse>> Create([FromBody] CreateProjectRequest request, CancellationToken cancellationToken){ 
+
+    if (!TryGetUserId(out var userId) || !TryGetUserName(out var actorName)){ 
+
+    return Unauthorized();
+}
 
         var result = await _projectService.CreateAsync(
             userId,
+            actorName, 
             request,
             cancellationToken);
 
@@ -50,9 +52,7 @@ public sealed class ProjectsController : ControllerBase{
     }  
 
     [HttpGet("{id:guid}")]
-    public async Task<ActionResult<ProjectResponse>> GetById(
-        Guid id,
-        CancellationToken cancellationToken)
+    public async Task<ActionResult<ProjectResponse>> GetById(Guid id, CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
@@ -66,48 +66,56 @@ public sealed class ProjectsController : ControllerBase{
     }
 
   
+
     [HttpPut("{id:guid}")]
-    public async Task<ActionResult<ProjectResponse>> Update(
-        Guid id,
+    public async Task<ActionResult<ProjectResponse>> Update(Guid id,
         [FromBody] UpdateProjectRequest request,
         CancellationToken cancellationToken){
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
 
+    if (!TryGetUserId(out var userId) || !TryGetUserName(out var actorName)){ 
+
+    return Unauthorized();
+}
         var project = await _projectService.UpdateAsync(
             id,
             userId,
+            actorName, 
             request,
             cancellationToken);
 
         return Ok(project);
     }
-    // PATCH: api/projects/{id}/archive
+   
+
     [HttpPatch("{id:guid}/archive")]   
-    public async Task<IActionResult> Archive(
-        Guid id,
-        CancellationToken cancellationToken){  
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
+    public async Task<IActionResult> Archive(Guid id, CancellationToken cancellationToken){  
+
+       if (!TryGetUserId(out var userId) || !TryGetUserName(out var actorName)){ 
+
+      return Unauthorized();
+   }
 
         await _projectService.ArchiveAsync(
             id,
             userId,
+            actorName, 
             cancellationToken);
 
         return NoContent();
     }
 
  [HttpPatch("{id:guid}/unarchive")]          
-    public async Task<IActionResult> UnArchive(
-        Guid id,
-        CancellationToken cancellationToken){  
-        if (!TryGetUserId(out var userId))  
-            return Unauthorized();
+    public async Task<IActionResult> UnArchive(Guid id, CancellationToken cancellationToken){  
+
+           if (!TryGetUserId(out var userId) || !TryGetUserName(out var actorName)){ 
+
+          return Unauthorized();
+}
 
         await _projectService.UnchiveAsync( 
             id,
             userId,
+            actorName, 
             cancellationToken);
 
         return NoContent();
@@ -118,6 +126,12 @@ public sealed class ProjectsController : ControllerBase{
 
         return Guid.TryParse(userIdValue, out userId);
     }
+    private bool TryGetUserName(out string userName){
+        var userNameValue = User.FindFirstValue(
+            ClaimTypes.Name);
 
+        userName = userNameValue?.Trim() ?? string.Empty;
 
+        return !string.IsNullOrWhiteSpace(userName);
+}
 }

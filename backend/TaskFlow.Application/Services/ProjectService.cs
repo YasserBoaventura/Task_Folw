@@ -15,15 +15,16 @@ public sealed class ProjectService : IProjectService{
     private readonly IProjectRepository _projectRepository;
 
     private readonly INotificationService _notificationService; 
-    public ProjectService(IProjectRepository projectRepository, INotificationService notificationService){
+    private readonly IActivityLogService _activityLogService;
+    public ProjectService(IProjectRepository projectRepository, INotificationService notificationService, IActivityLogService activityLogService){
         _projectRepository = projectRepository;
         _notificationService = notificationService;
+        _activityLogService = activityLogService;
     }
 
-    public async Task<ProjectResponse> CreateAsync(
-        Guid userId,
-        CreateProjectRequest request,
-        CancellationToken cancellationToken = default){  
+    public async Task<ProjectResponse> CreateAsync(Guid userId, string actorName, CreateProjectRequest request,
+     CancellationToken cancellationToken = default){  
+
         ValidateDates(request.StartDate, request.DueDate);
 
         var project = new Project{  
@@ -49,8 +50,19 @@ public sealed class ProjectService : IProjectService{
             cancellationToken);
 
         await _projectRepository.SaveChangesAsync(
-            cancellationToken); 
+            cancellationToken);  
 
+    await _activityLogService.RecordAsync(
+        projectId: project.Id,
+        actorUserId: userId, 
+        actorName: actorName, 
+        action: ActivityAction.Created,
+        targetType: ActivityTargetType.Project,
+        targetId: project.Id,
+        description: "Created a new project",
+        changes: null,
+        cancellationToken: cancellationToken
+    );
         return MapToResponse(project, userId);
     }
 
@@ -80,7 +92,7 @@ public sealed class ProjectService : IProjectService{
 
     return MapToResponse(project, userId);
 }
-    public async Task<ProjectResponse> UpdateAsync(Guid projectId,Guid userId,UpdateProjectRequest request,
+    public async Task<ProjectResponse> UpdateAsync(Guid projectId,Guid userId,string actorName,UpdateProjectRequest request,
         CancellationToken cancellationToken = default){ 
 
         var project = await GetProjectOrThrowAsync(
@@ -97,27 +109,60 @@ public sealed class ProjectService : IProjectService{
                 "Não é possível atualizar um projeto arquivado.");
 
         ValidateDates(request.StartDate, request.DueDate);
+           
+           
+        var oldValues = new{
+            project.Name,
+            project.Description,
+            project.StartDate,
+            project.DueDate
+        };
 
-        project.Name = request.Name.Trim();
-        project.Description = request.Description?.Trim();
-        project.StartDate = request.StartDate;
-        project.DueDate = request.DueDate;
-        project.UpdatedAt = DateTimeOffset.UtcNow;
+            project.Name = request.Name.Trim();
+            project.Description = request.Description?.Trim();
+            project.StartDate = request.StartDate;
+            project.DueDate = request.DueDate;
+            project.UpdatedAt = DateTimeOffset.UtcNow;
+
+
+        var newValues = new
+            {
+                project.Name,
+                project.Description,
+                project.StartDate,
+                project.DueDate
+            };
 
         await _projectRepository.SaveChangesAsync(
             cancellationToken);
-
-            await NotifyMembersAsync(
+//
+     await NotifyMembersAsync(
                 project,
                 userId,
                 "Projecto actualizado",
                 $"O projecto '{project.Name}' foi actualizado.",
                 NotificationType.ProjectUpdated,
                 cancellationToken);
+
+  await _activityLogService.RecordAsync(
+        projectId: project.Id,
+        actorUserId: userId,
+        actorName: actorName,
+        action: ActivityAction.Updated,
+        targetType: ActivityTargetType.Project,
+        targetId: project.Id,
+        description: $"Updated project '{project.Name}'",
+            changes: new
+            {
+                OldValues = oldValues,
+                NewValues = newValues
+            },
+        cancellationToken: cancellationToken
+    );
         return MapToResponse(project, userId);
     }
 
-    public async Task ArchiveAsync(Guid projectId,Guid userId,CancellationToken cancellationToken = default){ 
+    public async Task ArchiveAsync(Guid projectId,Guid userId, string actorName,CancellationToken cancellationToken = default){ 
 
         var project = await GetProjectOrThrowAsync(
             projectId,
@@ -146,9 +191,23 @@ public sealed class ProjectService : IProjectService{
             $"O projecto '{project.Name}' foi arquivado.",
             NotificationType.ProjectArchived,
             cancellationToken);
+
+
+            await _activityLogService.RecordAsync(
+        projectId: project.Id,
+        actorUserId: userId, 
+        actorName: actorName, 
+        action: ActivityAction.StatusChanged,
+        targetType: ActivityTargetType.Project,
+        targetId: project.Id,
+        description: "Archived project",
+        changes: null,
+        cancellationToken: cancellationToken
+    );
+
     }
 
- public async Task UnchiveAsync(Guid projectId, Guid userId, CancellationToken cancellationToken = default){ 
+ public async Task UnchiveAsync(Guid projectId, Guid userId, string actorName,  CancellationToken cancellationToken = default){ 
 
         var project = await GetProjectOrThrowAsync(
             projectId,
@@ -168,6 +227,7 @@ public sealed class ProjectService : IProjectService{
 
         await _projectRepository.SaveChangesAsync(
             cancellationToken);
+
               // send notification 
                     await NotifyMembersAsync(
             project,
@@ -176,6 +236,18 @@ public sealed class ProjectService : IProjectService{
             $"O projecto '{project.Name}' foi reactivado.",
             NotificationType.ProjectUnarchived,
             cancellationToken);
+    
+        await _activityLogService.RecordAsync(
+        projectId: project.Id,
+        actorUserId: userId, 
+        actorName: actorName, 
+        action: ActivityAction.StatusChanged,
+        targetType: ActivityTargetType.Project,
+        targetId: project.Id,
+        description: "Unchive project",
+        changes: null,
+        cancellationToken: cancellationToken
+    );
     }
  private async Task<Project> GetProjectOrThrowAsync(Guid projectId, CancellationToken cancellationToken){ 
     var project = await _projectRepository.GetByIdAsync(
@@ -219,31 +291,44 @@ public sealed class ProjectService : IProjectService{
     }
 
 
-    private async Task NotifyMembersAsync(Project project,Guid currentUserId,
-        string title,
-        string message,
-        NotificationType type,
-        CancellationToken cancellationToken){
-        var recipients = project.Members
-            .Where(m => m.UserId != currentUserId)
-            .Select(m => m.UserId)
-            .Distinct()
-            .ToList();
+private async Task NotifyMembersAsync(Project project,
+    Guid currentUserId,
+    string title,
+    string message,
+    NotificationType type,
+    CancellationToken cancellationToken){ 
+   
 
-        foreach (var recipientId in recipients)
-        {
-            await _notificationService.CreateAsync(
-                new CreateNotificationRequest
-                {
-                    UserId = recipientId,
-                    Title = title,
-                    Message = message,
-                    Type = type,
-                    SendEmail = true
-                },
-                cancellationToken);
-        }
-}
+    var recipients = project.Members
+        .Where(m => m.UserId != currentUserId)
+        .Select(m => m.UserId)
+        .Distinct()
+        .ToList();
+
+  
+
+    if (recipients.Count == 0){ 
+        Console.WriteLine("Nenhum destinatário encontrado.");
+        return;
+    }
+
+    foreach (var recipientId in recipients)
+    {
+    
+
+        await _notificationService.CreateAsync(
+            new CreateNotificationRequest
+            {
+                UserId = recipientId,
+                Title = title,
+                Message = message,
+                Type = type,
+                SendEmail = true
+            },
+            cancellationToken);
+    }
+}   
+
     private static ProjectResponse MapToResponse(
         Project project,
         Guid userId)
