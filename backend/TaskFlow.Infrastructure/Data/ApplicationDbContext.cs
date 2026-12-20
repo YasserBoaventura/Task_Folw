@@ -25,8 +25,9 @@ public class ApplicationDbContext
     public DbSet<Comment> Comments => Set<Comment>(); 
  
     public DbSet<Notification> Notifications => Set<Notification>();
-public DbSet<PasswordResetCode> PasswordResetCodes => Set<PasswordResetCode>();
+    public DbSet<PasswordResetCode> PasswordResetCodes => Set<PasswordResetCode>();
     public DbSet<RefreshToken> refreshTokens => Set<RefreshToken>(); 
+      public DbSet<ActivityLog > activityLog  => Set<ActivityLog>(); 
 
     public DbSet<EmailConfirmationCode> EmailConfirmationCodes => Set<EmailConfirmationCode>();
     protected override void OnModelCreating(ModelBuilder builder)

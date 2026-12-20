@@ -5,7 +5,7 @@ namespace TaskFlow.Application.Interfaces.Services;
 
 public interface ICommentService{
 
-    Task<CommentResponse> CreateAsync(Guid projectId,Guid taskId,Guid userId,
+    Task<CommentResponse> CreateAsync(Guid projectId,Guid taskId,Guid userId, string actorName,
         CreateCommentRequest request,
         CancellationToken cancellationToken);
 
@@ -27,6 +27,7 @@ public interface ICommentService{
         Guid taskId,
         Guid commentId,
         Guid userId,
+        string actorName, 
         UpdateCommentRequest request,
         CancellationToken cancellationToken);
 
@@ -35,6 +36,7 @@ public interface ICommentService{
         Guid taskId,
         Guid commentId,
         Guid userId,
+        string actorName, 
         CancellationToken cancellationToken);
 
 }

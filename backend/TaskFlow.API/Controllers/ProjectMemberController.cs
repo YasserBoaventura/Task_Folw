@@ -13,29 +13,44 @@ public sealed class ProjectMemberController: ControllerBase{
 
     private readonly IProjectMemberService _projectMemberService;
 
-      public ProjectMemberController(
-          IProjectMemberService projectMemberService){ 
+      public ProjectMemberController(IProjectMemberService projectMemberService){ 
           _projectMemberService = projectMemberService;
-      }
-
+      } 
+ 
     [HttpPost] 
     public async Task<ActionResult<ProjectMemberResponse>> AddMember(Guid projectId,[FromBody] AddProjectMemberRequest request,
        CancellationToken cancellationToken) {
+    if (!TryGetUserId(out var userId) || !TryGetUserName(out var actorName)){ 
 
-        var userIdValue = User.FindFirstValue(
-            ClaimTypes.NameIdentifier);
-
-        if (!Guid.TryParse(userIdValue, out var userId))
-            return Unauthorized();
+    return Unauthorized();
+}
    
         var member = await _projectMemberService.AddMemberAsync(
             projectId,
             userId,
+            actorName, 
             request, 
             cancellationToken);
 
         return Ok(member);
     }
+
+
+    
+    private bool TryGetUserId(out Guid userId){  
+        var userIdValue = User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
+
+        return Guid.TryParse(userIdValue, out userId);
+    }
+   private bool TryGetUserName(out string userName){
+        var userNameValue = User.FindFirstValue(
+            ClaimTypes.Name);
+
+        userName = userNameValue?.Trim() ?? string.Empty;
+
+        return !string.IsNullOrWhiteSpace(userName);
+}
 }
 
 

@@ -8,6 +8,7 @@ public interface IProjectMemberService{
    Task<ProjectMemberResponse> AddMemberAsync(
         Guid projectId,
         Guid requesterId,
+        string actorName, 
         AddProjectMemberRequest request,
         CancellationToken cancellationToken);
 }

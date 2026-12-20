@@ -7,6 +7,7 @@ namespace TaskFlow.Application.Interfaces.Services;
 public interface IProjectService{
     Task<ProjectResponse> CreateAsync(
         Guid userId,
+        string actorname, 
         CreateProjectRequest request,
         CancellationToken cancellationToken = default);
 
@@ -22,16 +23,19 @@ public interface IProjectService{
     Task<ProjectResponse> UpdateAsync(
         Guid projectId,
         Guid userId,
+        string actorName, 
         UpdateProjectRequest request,
         CancellationToken cancellationToken = default);
 
     Task ArchiveAsync(
         Guid projectId,
         Guid userId,
+         string actorName,
         CancellationToken cancellationToken = default);
 
          Task UnchiveAsync(Guid projectId,
         Guid userId,
+        string actorName, 
         CancellationToken cancellationToken = default); 
 }
 
