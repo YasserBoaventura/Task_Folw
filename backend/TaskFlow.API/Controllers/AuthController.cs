@@ -31,9 +31,9 @@ public sealed class AuthController : ControllerBase{
       
     [HttpPost("login")]
     [AllowAnonymous]   
-    public async Task<IActionResult> Login(LoginRequest request){
+    public async Task<IActionResult> Login(LoginRequest request, CancellationToken cancellationToken){
         try{  
-            var response = await _authService.LoginAsync(request);
+            var response = await _authService.LoginAsync(request, cancellationToken);
              return Ok(response);
         } 
         catch (UnauthorizedAccessException ex){
@@ -43,9 +43,9 @@ public sealed class AuthController : ControllerBase{
 
     [HttpPost("refresh")]
     [AllowAnonymous]
-    public async Task<IActionResult> Refresh(RefreshTokenRequest request){
+    public async Task<IActionResult> Refresh(RefreshTokenRequest request, CancellationToken cancellationToken){
         try  {
-            var response = await _authService.RefreshAsync(request);
+            var response = await _authService.RefreshAsync(request, cancellationToken);
             return Ok(response);
         }
         catch (UnauthorizedAccessException ex){
@@ -102,10 +102,8 @@ public async Task<IActionResult> ConfirmEmail(ConfirmEmailRequest request,Cancel
         {
             message = "Email confirmado com sucesso."
         });
-    }
-    catch (InvalidOperationException ex){
-        return BadRequest(new
-        {
+    }catch (InvalidOperationException ex){
+        return BadRequest(new{ 
             message = ex.Message
         });
     }
@@ -135,8 +133,8 @@ public async Task<IActionResult> ConfirmEmail(ConfirmEmailRequest request,Cancel
     [HttpPost("logout")]  
     [Authorize]
     public async Task<IActionResult> Logout(
-        RefreshTokenRequest request){
-        await _authService.LogoutAsync(request);
+        RefreshTokenRequest request, CancellationToken cancellationToken){
+        await _authService.LogoutAsync(request, cancellationToken);
 
         return NoContent();
     }

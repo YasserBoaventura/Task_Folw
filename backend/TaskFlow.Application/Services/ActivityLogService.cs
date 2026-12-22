@@ -14,12 +14,8 @@ public sealed class ActivityLogService : IActivityLogService{
         _activityLogRepository = activityLogRepository;
     }
 
-    // Record a new activity.
-    public async Task RecordAsync(
-        Guid projectId,
-        Guid? actorUserId,
-        string actorName,
-        ActivityAction action,
+
+    public async Task RecordAsync( Guid projectId,Guid? actorUserId,string actorName,ActivityAction action,
         ActivityTargetType targetType,
         Guid targetId,
         string description,
@@ -62,7 +58,6 @@ public sealed class ActivityLogService : IActivityLogService{
             cancellationToken);
     }
 
-    // Get project activity history.
     public async Task<ActivityLogPageResponse> GetProjectActivitiesAsync(
         Guid projectId,
         Guid userId,
@@ -73,7 +68,7 @@ public sealed class ActivityLogService : IActivityLogService{
         if (page < 1)
             page = 1;
 
-        // Prevent excessively large requests.
+        
         pageSize = Math.Clamp(pageSize, 1, 100);
 
         var isMember =
