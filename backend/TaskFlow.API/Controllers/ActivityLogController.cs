@@ -35,8 +35,7 @@ public sealed class ActivityLogController : ControllerBase{
         if (!Guid.TryParse(userIdClaim, out var userId))
             return Unauthorized();
 
-        try
-        {
+        try{
             var activities =
                 await _activityLogService.GetProjectActivitiesAsync(
                     projectId,

@@ -34,12 +34,14 @@ public sealed class AuthService : IAuthService{
  
      private readonly   IEmailConfirmationCodeRepository _emailConfirmationRepository; 
 
+     private readonly ISecurityAuditLogService _securityAuditLogService;
 
 public AuthService(UserManager<ApplicationUser> userManager,
 IRefreshTokenRepository refreshTokenRepository, INotificationService   notificationService,
     IPasswordResetCodeRepository passwordResetCodeRepository,
     IEmailConfirmationCodeRepository emailConfirmationRepository,
     IActivityLogService activityLogService,
+    ISecurityAuditLogService securityAuditLogService, 
     IOptions<PasswordResetOptions> passwordResetOptions,
     IOptions<JwtOptions> jwtOptions,
     IEmailService emailService){ 
@@ -52,6 +54,7 @@ IRefreshTokenRepository refreshTokenRepository, INotificationService   notificat
     _passwordResetOptions = passwordResetOptions.Value;
     _emailService = emailService;
     _activityLogService = activityLogService; 
+    _securityAuditLogService = securityAuditLogService; 
 }
 
 
@@ -83,6 +86,13 @@ IRefreshTokenRepository refreshTokenRepository, INotificationService   notificat
         throw new InvalidOperationException(errors);
     }
 
+    await RecordSecurityEventAsync(
+    user.Id,
+    user.Email,
+    SecurityEventType.AccountRegistered,
+    "User registered a new account.",
+    cancellationToken);
+
     // Send email confirmation code
     await SendConfirmationCodeAsync(user, cancellationToken);
 
@@ -102,34 +112,67 @@ IRefreshTokenRepository refreshTokenRepository, INotificationService   notificat
     };
 }
 
-    public async Task<AuthResponse> LoginAsync(LoginRequest request){
+    public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken){
         var user = await _userManager.FindByEmailAsync(
             request.Email.Trim());
     
+        var email = request.Email.Trim();
+
         if (user == null || 
-            !await _userManager.CheckPasswordAsync(user, request.Password))
-        {
+            !await _userManager.CheckPasswordAsync(user, request.Password)){  
+
+        await RecordSecurityEventAsync(
+            user?.Id,
+            email,
+            SecurityEventType.LoginFailed,
+            "Failed login attempt: invalid credentials.",
+            cancellationToken);
             throw new UnauthorizedAccessException(
                 "Email ou password inválidos.");
         } 
 
-        if (!user.IsActive)  
-        {
+        if (!user.IsActive)  { 
+
+        await RecordSecurityEventAsync(
+            user.Id,
+            email,
+            SecurityEventType.LoginFailed,
+            "Login attempt blocked: account inactive.",
+            cancellationToken);
+
             throw new UnauthorizedAccessException(
                 "Esta conta encontra-se desativada.");
         }
 
         if (!user.EmailConfirmed){
+
+
+            await RecordSecurityEventAsync(
+            user.Id,
+            email,
+            SecurityEventType.LoginFailed,
+            "Login attempt blocked: email not confirmed.",
+            cancellationToken);
+
     throw new UnauthorizedAccessException(
         "Deves confirmar o teu email antes de iniciar sessão.");
    }
+    var response =  await CreateAuthResponseAsync(user);
 
-        return await CreateAuthResponseAsync(user);
+     await RecordSecurityEventAsync(
+        user.Id,
+        email,
+        SecurityEventType.LoginSucceeded,
+        "User logged in successfully.",
+        cancellationToken);
+    
+        return response; 
     }
+
     public Task<List<ApplicationUser>> FindAllAsync(){ 
         return Task.FromResult(_userManager.Users.ToList());
     }
-    public async Task<AuthResponse> RefreshAsync(RefreshTokenRequest request){ 
+    public async Task<AuthResponse> RefreshAsync(RefreshTokenRequest request, CancellationToken cancellationToken){  
 
         var tokenHash = HashToken(request.RefreshToken);
 
@@ -156,11 +199,18 @@ IRefreshTokenRepository refreshTokenRepository, INotificationService   notificat
         storedToken.ReplacedByTokenHash = HashToken(response.RefreshToken);
 
         await _refreshTokenRepository.SaveChangesAsync();
+       
+            await RecordSecurityEventAsync(
+            storedToken.User.Id,
+            storedToken.User.Email,
+            SecurityEventType.RefreshTokenRotated,
+            "Refresh token successfully rotated.",
+            cancellationToken);
 
         return response;
     }
 
-        public async Task LogoutAsync(RefreshTokenRequest request){ 
+        public async Task LogoutAsync(RefreshTokenRequest request, CancellationToken cancellationToken){ 
             var tokenHash = HashToken(request.RefreshToken);
 
             var storedToken =
@@ -172,6 +222,13 @@ IRefreshTokenRepository refreshTokenRepository, INotificationService   notificat
             storedToken.RevokedAt = DateTimeOffset.UtcNow;
 
             await _refreshTokenRepository.SaveChangesAsync();
+          
+                await RecordSecurityEventAsync(
+            storedToken.User.Id,
+            storedToken.User.Email,
+            SecurityEventType.Logout,
+            "User logged out successfully.",
+            cancellationToken);
         }
 
 
@@ -181,7 +238,7 @@ IRefreshTokenRepository refreshTokenRepository, INotificationService   notificat
         var accessTokenExpiresAt =
             now.AddMinutes(_jwtOptions.AccessTokenMinutes);
 
-        var accessToken = GenerateAccessToken(
+        var accessToken =  await GenerateAccessTokenAsync(
             user,
             accessTokenExpiresAt);
 
@@ -213,10 +270,16 @@ public async Task ForgotPasswordAsync(ForgotPasswordRequest request, Cancellatio
 
     var user = await _userManager.FindByEmailAsync(email);
 
-    // Resposta genérica para não revelar contas existentes.
     if (user == null || !user.IsActive)
         return;
 
+    await RecordSecurityEventAsync(
+        user.Id,
+        user.Email,
+        SecurityEventType.PasswordResetRequested,
+        "Password reset requested.",
+        cancellationToken);
+        
     // Invalidar códigos anteriores.
     await _passwordResetCodeRepository.InvalidateActiveCodesAsync(
         user.Id,
@@ -300,20 +363,15 @@ public async Task ResetPasswordAsync(ResetPasswordRequest request, CancellationT
     var user = await _userManager.FindByEmailAsync(
         request.Email.Trim());
 
-    if (user == null || !user.IsActive)
-    {
+    if (user == null || !user.IsActive){ 
         throw new InvalidOperationException(
             "Código inválido ou expirado.");
     }
 
     var resetCode =
-        await _passwordResetCodeRepository.GetLatestAsync(
-            user.Id,
-            cancellationToken);
-
-    if (resetCode == null ||
-        resetCode.ExpiresAt <= DateTimeOffset.UtcNow ||
-        resetCode.Attempts >= 5)
+        await _passwordResetCodeRepository.GetLatestAsync(user.Id, cancellationToken);
+  
+    if (resetCode == null || resetCode.ExpiresAt <= DateTimeOffset.UtcNow || resetCode.Attempts >= 5)
     {
         throw new InvalidOperationException(
             "Código inválido ou expirado.");
@@ -360,11 +418,17 @@ public async Task ResetPasswordAsync(ResetPasswordRequest request, CancellationT
 
     await _passwordResetCodeRepository.SaveChangesAsync(
         cancellationToken);
+
+  await RecordSecurityEventAsync(
+    user.Id,
+    user.Email,
+    SecurityEventType.PasswordResetCompleted,
+    "Password was successfully reset.",
+    cancellationToken);
 }
 
 
-public async Task ConfirmEmailAsync(ConfirmEmailRequest request,CancellationToken cancellationToken)
-{
+public async Task ConfirmEmailAsync(ConfirmEmailRequest request,CancellationToken cancellationToken){ 
     var user = await _userManager.FindByEmailAsync(
         request.Email.Trim());
 
@@ -419,6 +483,13 @@ public async Task ConfirmEmailAsync(ConfirmEmailRequest request,CancellationToke
 
     await _emailConfirmationRepository.SaveChangesAsync(
         cancellationToken);
+
+  await RecordSecurityEventAsync(
+    user.Id,
+    user.Email,
+    SecurityEventType.EmailConfirmed,
+    "Email address successfully confirmed.",
+    cancellationToken);
 }
 
 public async Task ResendConfirmationAsync(ResendConfirmationRequest request, CancellationToken cancellationToken)
@@ -426,11 +497,17 @@ public async Task ResendConfirmationAsync(ResendConfirmationRequest request, Can
     var user = await _userManager.FindByEmailAsync(
         request.Email.Trim());
 
-    // Resposta genérica para não revelar se o email existe.
     if (user is null || user.EmailConfirmed || !user.IsActive)
         return;
 
     await SendConfirmationCodeAsync(user, cancellationToken);
+
+    await RecordSecurityEventAsync(
+    user.Id,
+    user.Email,
+    SecurityEventType.ConfirmationEmailResent,
+    "Email confirmation code was resent.",
+    cancellationToken);
 }
 // generate Confirmation code
     private static string GenerateConfirmationCode(){
@@ -493,34 +570,43 @@ private async Task SendConfirmationCodeAsync(ApplicationUser user, CancellationT
         cancellationToken);
 }
 
-  private string GenerateAccessToken(ApplicationUser user,DateTimeOffset expiresAt){
-        var claims = new List<Claim>
-        {
-            new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-            new(ClaimTypes.NameIdentifier, user.Id.ToString()),
-            new(JwtRegisteredClaimNames.Email, user.Email!),
-            new(ClaimTypes.Name, user.FullName),
-            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
-        };
+  private async Task<string> GenerateAccessTokenAsync(ApplicationUser user,DateTimeOffset expiresAt)
+{
+    // Get user's global roles from Identity
+    var roles = await _userManager.GetRolesAsync(user);
 
-        var key = new SymmetricSecurityKey(
-            Encoding.UTF8.GetBytes(_jwtOptions.SecretKey));
+    var claims = new List<Claim>
+    {
+        new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+        new(ClaimTypes.NameIdentifier, user.Id.ToString()),
+        new(JwtRegisteredClaimNames.Email, user.Email!),
+        new(ClaimTypes.Name, user.FullName),
+        new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+    };
 
-        var credentials = new SigningCredentials(
-            key,
-            SecurityAlgorithms.HmacSha256);
+    // Add roles to JWT claims
+    claims.AddRange(
+        roles.Select(role =>
+            new Claim(ClaimTypes.Role, role))
+    );
 
-        var token = new JwtSecurityToken(
-            issuer: _jwtOptions.Issuer,
-            audience: _jwtOptions.Audience,
-            claims: claims,
-            notBefore: DateTime.UtcNow,
-            expires: expiresAt.UtcDateTime,
-            signingCredentials: credentials);
+    var key = new SymmetricSecurityKey(
+        Encoding.UTF8.GetBytes(_jwtOptions.SecretKey));
 
-        return new JwtSecurityTokenHandler().WriteToken(token);
-    }
+    var credentials = new SigningCredentials(
+        key,
+        SecurityAlgorithms.HmacSha256);
 
+    var token = new JwtSecurityToken(
+        issuer: _jwtOptions.Issuer,
+        audience: _jwtOptions.Audience,
+        claims: claims,
+        notBefore: DateTime.UtcNow,
+        expires: expiresAt.UtcDateTime,
+        signingCredentials: credentials);
+
+    return new JwtSecurityTokenHandler().WriteToken(token);
+}
     private static string GenerateRefreshToken(){
         var randomBytes = RandomNumberGenerator.GetBytes(64);
 
@@ -548,18 +634,17 @@ private async Task SendConfirmationCodeAsync(ApplicationUser user, CancellationT
             },
             cancellationToken);
         }
-private string HashPasswordResetCode(string code)
-{
-    var key = Encoding.UTF8.GetBytes(
-        _passwordResetOptions.SecretKey);
+    private string HashPasswordResetCode(string code){ 
+        var key = Encoding.UTF8.GetBytes(
+            _passwordResetOptions.SecretKey);
 
-    using var hmac = new HMACSHA256(key);
+        using var hmac = new HMACSHA256(key);
 
-    var hash = hmac.ComputeHash(
-        Encoding.UTF8.GetBytes(code));
+        var hash = hmac.ComputeHash(
+            Encoding.UTF8.GetBytes(code));
 
-    return Convert.ToHexString(hash);
-}
+        return Convert.ToHexString(hash);
+    }
 
 
 private static string GeneratePasswordResetCode()
@@ -570,6 +655,29 @@ private static string GeneratePasswordResetCode()
 }
 
 
+private async Task RecordSecurityEventAsync(Guid? userId,string? email,SecurityEventType eventType,
+    string description,
+    CancellationToken cancellationToken)
+{
+    try
+    {
+        await _securityAuditLogService.RecordAsync(
+            userId,
+            email,
+            eventType,
+            description,
+            cancellationToken);
+    }
+    catch (Exception ex) when (
+        ex is not OperationCanceledException)
+    {
+        _logger.LogError(
+            ex,
+            "Failed to record security event {EventType} for {Email}",
+            eventType,
+            email);
+    }
+}
 
 }
 

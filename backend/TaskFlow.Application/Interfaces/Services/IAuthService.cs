@@ -10,11 +10,11 @@ public interface IAuthService{
  
  Task<RegisterResponse> RegisterAsync(RegisterRequest request,CancellationToken cancellationToken);
 
-    Task<AuthResponse> LoginAsync(LoginRequest request);
+    Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken);
 
-    Task<AuthResponse> RefreshAsync(RefreshTokenRequest request);
+    Task<AuthResponse> RefreshAsync(RefreshTokenRequest request, CancellationToken cancellationToken);
 
-    Task LogoutAsync(RefreshTokenRequest request);
+    Task LogoutAsync(RefreshTokenRequest request, CancellationToken cancellationToken);
 
 
     Task<List<ApplicationUser>> FindAllAsync(); 

@@ -28,6 +28,8 @@ public class ApplicationDbContext
     public DbSet<PasswordResetCode> PasswordResetCodes => Set<PasswordResetCode>();
     public DbSet<RefreshToken> refreshTokens => Set<RefreshToken>(); 
       public DbSet<ActivityLog > activityLog  => Set<ActivityLog>(); 
+      
+      public DbSet<SecurityAuditLog> SecurityAuditLogs => Set<SecurityAuditLog>();
 
     public DbSet<EmailConfirmationCode> EmailConfirmationCodes => Set<EmailConfirmationCode>();
     protected override void OnModelCreating(ModelBuilder builder)

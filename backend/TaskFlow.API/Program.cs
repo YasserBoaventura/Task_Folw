@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
 using TaskFlow.API.Exceptions.Handler;
@@ -59,21 +60,27 @@ builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidIssuer = jwtOptions.Issuer,
+         
+      options.TokenValidationParameters = new TokenValidationParameters {
+    ValidateIssuer = true,
+    ValidIssuer = jwtOptions.Issuer,
 
-            ValidateAudience = true,
-            ValidAudience = jwtOptions.Audience,
+    ValidateAudience = true,
+    ValidAudience = jwtOptions.Audience,
 
-            ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(jwtOptions.SecretKey)),
+    ValidateIssuerSigningKey = true,
+    IssuerSigningKey = new SymmetricSecurityKey(
+        Encoding.UTF8.GetBytes(jwtOptions.SecretKey)),
 
-            ValidateLifetime = true,
-            ClockSkew = TimeSpan.FromSeconds(30)
-        };
+    ValidateLifetime = true,
+    ClockSkew = TimeSpan.FromSeconds(30),
+
+    // Identify the claim used for role-based authorization
+    RoleClaimType = ClaimTypes.Role,
+
+    // Identify the user's name claim
+    NameClaimType = ClaimTypes.Name
+};
     });
 
 // Authorization

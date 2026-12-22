@@ -181,14 +181,8 @@ public async Task<CommentResponse> UpdateAsync(Guid projectId,Guid taskId,Guid c
 
         return MapToResponse(comment);
 }
-    public async Task DeleteAsync(
-    Guid projectId,
-    Guid taskId,
-    Guid commentId,
-    Guid userId,
-    string actorName,
-    CancellationToken cancellationToken)
-{
+    public async Task DeleteAsync(Guid projectId,Guid taskId,Guid commentId,Guid userId,
+    string actorName,CancellationToken cancellationToken){ 
     var (project, task, membership) = await GetContextAsync(
         projectId,
         taskId,
