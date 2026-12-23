@@ -39,7 +39,7 @@ public sealed class AuthController : ControllerBase{
         catch (UnauthorizedAccessException ex){
             return Unauthorized(new { message = ex.Message });
         }
-    }
+    }  
 
     [HttpPost("refresh")]
     [AllowAnonymous]

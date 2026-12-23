@@ -31,6 +31,7 @@ public class ApplicationDbContext
       
       public DbSet<SecurityAuditLog> SecurityAuditLogs => Set<SecurityAuditLog>();
 
+      public DbSet<Attachment> Attachments=> Set<Attachment>();  
     public DbSet<EmailConfirmationCode> EmailConfirmationCodes => Set<EmailConfirmationCode>();
     protected override void OnModelCreating(ModelBuilder builder)
     {
