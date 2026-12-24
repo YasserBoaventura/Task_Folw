@@ -7,11 +7,13 @@ using Microsoft.Extensions.DependencyInjection;
 using TaskFlow.Application.Interfaces;
 using TaskFlow.Application.Interfaces.Repository;
 using TaskFlow.Application.Interfaces.Services;
+using TaskFlow.Application.Options;
 using TaskFlow.Application.Services;
 using TaskFlow.Domain.Entites;
 using TaskFlow.Infrastructure.Data;
 using TaskFlow.Infrastructure.Email;
 using TaskFlow.Infrastructure.Repositories;
+using TaskFlow.Infrastructure.Storage;
 
 public static class DependencyInjection
 {
@@ -42,6 +44,9 @@ public static class DependencyInjection
         services.AddScoped<IActivityLogService, ActivityLogService>();
 
         services.AddScoped<ISecurityAuditLogService,SecurityAuditLogService>();
+
+   // Attachments
+      services.AddScoped<IAttachmentService, AttachmentService>();
 
         return services;
     }
@@ -88,12 +93,12 @@ services
         // Email configuration
         services.Configure<SmtpSettings>(
             configuration.GetSection("SmtpSettings"));
-
-//email
+ 
+     //email
         services.AddScoped<IEmailService, SmtpEmailService>();
 
     
-//PasswordReset 
+    //PasswordReset 
         services.AddScoped<IPasswordResetCodeRepository, PasswordResetCodeRepository>();
 
         // Notification
@@ -126,6 +131,13 @@ services
            services.AddScoped<IActivityLogRepository, ActivityLogRepository>();
      //SecurityAudity
      services.AddScoped<ISecurityAuditLogRepository, SecurityAuditLogRepository>();
+
+     // Attachments
+    services.AddScoped<IAttachmentRepository, AttachmentRepository>();
+    services.AddScoped<IFileStorageService, LocalFileStorageService>();
+
+    services.Configure<AttachmentStorageOptions>(
+    configuration.GetSection("AttachmentStorage"));
 
         return services;
     }

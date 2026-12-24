@@ -11,6 +11,9 @@ public enum ActivityAction{
     MemberAdded = 7,
     MemberRemoved = 8,
     CommentAdded = 9,
-    CommentDeleted = 10
+    CommentDeleted = 10,  
+    AttachmentUploaded = 11,
+    AttachmentDeleted = 12,
+    Attachment = 5 
 
 }

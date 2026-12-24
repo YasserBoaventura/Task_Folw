@@ -6,7 +6,7 @@ using TaskFlow.Infrastructure.Data;
 
 namespace TaskFlow.Infrastructure.Repositories;
 
-public class ProjectRepository : IProjectRepository{
+public sealed class ProjectRepository : IProjectRepository{
 
     private readonly ApplicationDbContext _context;
 
