@@ -30,6 +30,7 @@ public interface IAttachmentService{
     Task DeleteAsync(
         Guid attachmentId,
         Guid userId,
+        string actorName, 
         CancellationToken cancellationToken);
 }
 

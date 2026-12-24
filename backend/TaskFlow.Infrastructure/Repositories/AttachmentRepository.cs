@@ -20,9 +20,7 @@ public sealed class AttachmentRepository : IAttachmentRepository {
             cancellationToken);
     }
 
-    public async Task<Attachment?> GetByIdAsync(
-        Guid attachmentId,
-        CancellationToken cancellationToken)
+    public async Task<Attachment?> GetByIdAsync(Guid attachmentId,CancellationToken cancellationToken)
     {
         return await _context.Attachments
             .FirstOrDefaultAsync(
