@@ -279,8 +279,21 @@ public async Task DeleteAsync(Guid projectId,Guid taskId,Guid userId,string acto
 
         EnsureCanManageTask(task, membership, userId);
         EnsureProjectNotArchived(project);
-       var oldStatus = task.Status;
-        task.Status = request.Status;
+
+
+            var oldStatus = task.Status;
+
+            task.Status = request.Status;
+ 
+            if (request.Status == StatusTask.Completed &&
+                oldStatus != StatusTask.Completed)
+            {
+                task.CompletedAt = DateTimeOffset.UtcNow;
+            }
+            else if (request.Status != StatusTask.Completed)
+            {
+                task.CompletedAt = null;
+            }
         
 
         await _taskRepository.SaveChangesAsync(cancellationToken);

@@ -231,8 +231,7 @@ IRefreshTokenRepository refreshTokenRepository, INotificationService   notificat
             cancellationToken);
         }
 
-
-    private async Task<AuthResponse> CreateAuthResponseAsync(ApplicationUser user){ 
+  private async Task<AuthResponse> CreateAuthResponseAsync(ApplicationUser user){ 
         var now = DateTimeOffset.UtcNow;
 
         var accessTokenExpiresAt =

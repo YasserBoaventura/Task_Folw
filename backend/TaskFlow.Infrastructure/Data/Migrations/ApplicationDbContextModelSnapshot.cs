@@ -652,6 +652,9 @@ namespace TaskFlow.Infrastructure.Data.Migrations
                     b.Property<Guid?>("AssignedToId")
                         .HasColumnType("char(36)");
 
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
