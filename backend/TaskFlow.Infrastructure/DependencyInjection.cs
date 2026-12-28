@@ -48,6 +48,9 @@ public static class DependencyInjection
    // Attachments
       services.AddScoped<IAttachmentService, AttachmentService>();
 
+// reports 
+      services.AddScoped<IReportService, ReportService>();
+
         return services;
     }
 
@@ -134,8 +137,11 @@ services
 
      // Attachments
     services.AddScoped<IAttachmentRepository, AttachmentRepository>();
+    //FileStor
     services.AddScoped<IFileStorageService, LocalFileStorageService>();
 
+//reports
+  services.AddScoped<IReportRepository, ReportRepository>();
     services.Configure<AttachmentStorageOptions>(
     configuration.GetSection("AttachmentStorage"));
 

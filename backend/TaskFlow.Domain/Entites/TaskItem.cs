@@ -32,7 +32,7 @@ public class TaskItem: BaseEntity{
     public Project Project { get; set; } = null!;
 
     public ApplicationUser CreatedBy { get; set; } = null!;
-
+    public DateTimeOffset? CompletedAt { get; set; }
     public ApplicationUser? AssignedTo { get; set; }
 
     public ICollection<Comment> Comments { get; set; }
