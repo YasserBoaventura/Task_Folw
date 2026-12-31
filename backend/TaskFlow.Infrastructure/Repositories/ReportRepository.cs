@@ -12,7 +12,7 @@ namespace TaskFlow.Infrastructure.Repositories;
 public  sealed class ReportRepository : IReportRepository{ 
 
   
-    private readonly ApplicationDbContext _context;
+  private readonly ApplicationDbContext _context;
 
     public ReportRepository(ApplicationDbContext context){
         _context = context;
