@@ -28,12 +28,11 @@ public sealed class AttachmentController : ControllerBase
         Guid projectId,
         [FromQuery] Guid? taskId,
         [FromForm(Name = "file")] IFormFile? file,
-        CancellationToken cancellationToken)
-    {
-        if (!TryGetUserId(out var userId) ||
-            !TryGetUserName(out var actorName))
+        CancellationToken cancellationToken){
+
+        if (!TryGetUserId(out var userId) || !TryGetUserName(out var actorName))
         {
-            return Unauthorized();
+            return Unauthorized(); 
         }
 
         if (file is null || file.Length == 0){  

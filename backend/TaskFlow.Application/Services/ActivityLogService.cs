@@ -20,8 +20,8 @@ public sealed class ActivityLogService : IActivityLogService{
         Guid targetId,
         string description,
         object? changes,
-        CancellationToken cancellationToken)
-    {
+        CancellationToken cancellationToken){
+            
         if (projectId == Guid.Empty)
             throw new ArgumentException("Invalid project ID.");
 

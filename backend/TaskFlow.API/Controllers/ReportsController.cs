@@ -11,7 +11,7 @@ namespace TaskFlow.API.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/projects/{projectId:guid}/reports")]
-public class ReportsController: ControllerBase{
+public sealed class ReportsController: ControllerBase{
 
     private readonly IReportService _reportService;
 

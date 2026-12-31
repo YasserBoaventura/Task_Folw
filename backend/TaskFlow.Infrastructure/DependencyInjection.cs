@@ -50,7 +50,8 @@ public static class DependencyInjection
 
 // reports 
       services.AddScoped<IReportService, ReportService>();
-
+//analytics 
+services.AddScoped<IAnalyticsService, AnalyticsService>();
         return services;
     }
 
@@ -142,6 +143,9 @@ services
 
 //reports
   services.AddScoped<IReportRepository, ReportRepository>();
+
+  //analytics 
+  services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();
     services.Configure<AttachmentStorageOptions>(
     configuration.GetSection("AttachmentStorage"));
 
