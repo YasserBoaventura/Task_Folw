@@ -28,6 +28,8 @@ public class RefreshTokenConfiguration    : IEntityTypeConfiguration<RefreshToke
 
         builder.HasIndex(x => x.UserId);
 
+
+
         builder.HasOne(x => x.User)
             .WithMany(x => x.RefreshTokens)
             .HasForeignKey(x => x.UserId)

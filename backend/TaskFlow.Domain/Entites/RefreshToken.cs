@@ -16,7 +16,8 @@ public class RefreshToken : BaseEntity{
     public string? ReplacedByTokenHash { get; set; }
 
     public ApplicationUser User { get; set; } = null!;
-
+  
+   public int Version { get; set;} = 1;  
     public bool IsActive =>
         RevokedAt == null &&
         ExpiresAt > DateTimeOffset.UtcNow;

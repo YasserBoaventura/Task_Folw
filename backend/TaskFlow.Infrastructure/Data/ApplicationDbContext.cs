@@ -40,6 +40,13 @@ public class ApplicationDbContext
         builder.ApplyConfigurationsFromAssembly(
             typeof(ApplicationDbContext).Assembly);
 
+
+             builder.Entity<RefreshToken>(entity =>
+    {
+        entity.Property(x => x.Version)
+            .IsConcurrencyToken();
+         });
+
         builder.Entity<ApplicationUser>(entity =>
         {
             entity.Property(x => x.FullName)
