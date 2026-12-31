@@ -23,8 +23,38 @@ public sealed class RefreshTokenRepository: IRefreshTokenRepository{
         await _context.refreshTokens.AddAsync(refreshToken);
     }
 
+
+  
+public async Task RevokeAllActiveByUserIdAsync(Guid userId, DateTimeOffset now)
+    {
+        var activeTokens = await _context.refreshTokens
+            .Where(x =>
+                x.UserId == userId &&
+                x.RevokedAt == null &&
+                x.ExpiresAt > now)
+            .ToListAsync();
+
+        foreach (var token in activeTokens)
+        {
+            token.RevokedAt = now;
+            token.Version++;
+        }
+    }
+
+    public async Task<List<RefreshToken>> GetActiveByUserIdAsync(Guid userId)
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        return await _context.refreshTokens
+            .Where(x =>
+                x.UserId == userId &&
+                x.RevokedAt == null &&
+                x.ExpiresAt > now)
+            .ToListAsync();
+    }
+
     public async Task SaveChangesAsync(){
         await _context.SaveChangesAsync();
     }
-}
 
+}

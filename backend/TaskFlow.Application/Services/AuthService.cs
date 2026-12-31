@@ -112,27 +112,35 @@ IRefreshTokenRepository refreshTokenRepository, INotificationService   notificat
     };
 }
 
-    public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken){
-        var user = await _userManager.FindByEmailAsync(
-            request.Email.Trim());
-    
-        var email = request.Email.Trim();
+    public async Task<AuthResponse> LoginAsync(LoginRequest request,CancellationToken cancellationToken){
+    var email = request.Email.Trim();
+    var user = await _userManager.FindByEmailAsync(email);
 
-        if (user == null || 
-            !await _userManager.CheckPasswordAsync(user, request.Password)){  
-
+    if (user == null){ 
         await RecordSecurityEventAsync(
-            user?.Id,
+            null,
             email,
             SecurityEventType.LoginFailed,
             "Failed login attempt: invalid credentials.",
             cancellationToken);
-            throw new UnauthorizedAccessException(
-                "Email ou password inválidos.");
-        } 
 
-        if (!user.IsActive)  { 
+        throw new UnauthorizedAccessException(
+            "Email ou password inválidos.");
+    }
 
+    if (await _userManager.IsLockedOutAsync(user)){  
+        await RecordSecurityEventAsync(
+            user.Id,
+            email,
+            SecurityEventType.LoginFailed,
+            "Login attempt blocked: account locked out.",
+            cancellationToken);
+
+        throw new UnauthorizedAccessException(
+            "Conta temporariamente bloqueada. Tenta novamente mais tarde.");
+    }
+
+    if (!user.IsActive){
         await RecordSecurityEventAsync(
             user.Id,
             email,
@@ -140,76 +148,134 @@ IRefreshTokenRepository refreshTokenRepository, INotificationService   notificat
             "Login attempt blocked: account inactive.",
             cancellationToken);
 
-            throw new UnauthorizedAccessException(
-                "Esta conta encontra-se desativada.");
-        }
+        throw new UnauthorizedAccessException(
+            "Esta conta encontra-se desativada.");
+    }
 
-        if (!user.EmailConfirmed){
-
-
-            await RecordSecurityEventAsync(
+    if (!user.EmailConfirmed){ 
+        await RecordSecurityEventAsync(
             user.Id,
             email,
             SecurityEventType.LoginFailed,
             "Login attempt blocked: email not confirmed.",
             cancellationToken);
 
-    throw new UnauthorizedAccessException(
-        "Deves confirmar o teu email antes de iniciar sessão.");
-   }
-    var response =  await CreateAuthResponseAsync(user);
-
-     await RecordSecurityEventAsync(
-        user.Id,
-        email,
-        SecurityEventType.LoginSucceeded,
-        "User logged in successfully.",
-        cancellationToken);
-    
-        return response; 
+        throw new UnauthorizedAccessException(
+            "Deves confirmar o teu email antes de iniciar sessão.");
     }
 
-    public Task<List<ApplicationUser>> FindAllAsync(){ 
-        return Task.FromResult(_userManager.Users.ToList());
+    var passwordValid = await _userManager.CheckPasswordAsync(
+        user,
+        request.Password);
+
+    if (!passwordValid)
+    {
+        await _userManager.AccessFailedAsync(user);
+
+        await RecordSecurityEventAsync(
+            user.Id,
+            email,
+            SecurityEventType.LoginFailed,
+            "Failed login attempt: invalid password.",
+            cancellationToken);
+
+        throw new UnauthorizedAccessException(
+            "Email ou password inválidos.");
     }
-    public async Task<AuthResponse> RefreshAsync(RefreshTokenRequest request, CancellationToken cancellationToken){  
 
-        var tokenHash = HashToken(request.RefreshToken);
+        await _userManager.ResetAccessFailedCountAsync(user);
 
-        var storedToken =
-            await _refreshTokenRepository.GetByTokenHashAsync(tokenHash);
+        var response = await CreateAuthResponseAsync(user);
 
-        if (storedToken == null || !storedToken.IsActive)
-        {
-            throw new UnauthorizedAccessException(
-                "Refresh Token inválido ou expirado.");
-        }
-
-        if (!storedToken.User.IsActive)
-        {
-            throw new UnauthorizedAccessException(
-                "Esta conta encontra-se desativada.");
-        }
- 
-        storedToken.RevokedAt = DateTimeOffset.UtcNow;
-
-        var response = await CreateAuthResponseAsync(storedToken.User);
-
-        // Indica qual token substituiu o anterior.
-        storedToken.ReplacedByTokenHash = HashToken(response.RefreshToken);
-
-        await _refreshTokenRepository.SaveChangesAsync();
-       
-            await RecordSecurityEventAsync(
-            storedToken.User.Id,
-            storedToken.User.Email,
-            SecurityEventType.RefreshTokenRotated,
-            "Refresh token successfully rotated.",
+        await RecordSecurityEventAsync(
+            user.Id,
+            email,
+            SecurityEventType.LoginSucceeded,
+            "User logged in successfully.",
             cancellationToken);
 
         return response;
     }
 
+    public Task<List<ApplicationUser>> FindAllAsync(){ 
+        return Task.FromResult(_userManager.Users.ToList());
+    }
+   public async Task<AuthResponse> RefreshAsync(RefreshTokenRequest request,CancellationToken cancellationToken){
+    var now = DateTimeOffset.UtcNow;
+    var tokenHash = HashToken(request.RefreshToken);
+
+    var storedToken =
+        await _refreshTokenRepository.GetByTokenHashAsync(tokenHash);
+
+    if (storedToken  is null)
+    {
+        throw new UnauthorizedAccessException(
+            "Refresh Token inválido ou expirado.");
+    }
+
+    // Deteção de reutilização de um token já substituído.
+    if (storedToken.RevokedAt != null)
+    {
+        if (storedToken.ReplacedByTokenHash != null)
+        {
+            await _refreshTokenRepository.RevokeAllActiveByUserIdAsync(
+                storedToken.UserId,
+                now);
+
+            await _refreshTokenRepository.SaveChangesAsync();
+
+            await RecordSecurityEventAsync(
+                storedToken.UserId,
+                storedToken.User.Email,
+                SecurityEventType.LoginFailed,
+                "Refresh token reuse detected. All active sessions were revoked.",
+                cancellationToken);
+        }
+
+        throw new UnauthorizedAccessException(
+            "Refresh Token inválido ou já utilizado.");
+    }
+
+    if (storedToken.ExpiresAt <= now)
+    {
+        throw new UnauthorizedAccessException(
+            "Refresh Token inválido ou expirado.");
+    }
+
+    if (!storedToken.User.IsActive)
+    {
+        throw new UnauthorizedAccessException(
+            "Esta conta encontra-se desativada.");
+    }
+
+    // Criar o novo token sem guardar ainda na base de dados.
+    var response = await CreateAuthResponseAsync(
+        storedToken.User,
+        saveChanges: false);
+
+    storedToken.RevokedAt = now;
+    storedToken.ReplacedByTokenHash = HashToken(response.RefreshToken);
+
+    try
+    {
+        // Guarda a revogação do antigo e a criação do novo na mesma operação.
+        await _refreshTokenRepository.SaveChangesAsync();
+    }
+    catch (Exception e)
+    {
+        throw new UnauthorizedAccessException(
+            "Este Refresh Token já foi utilizado.");
+    }
+
+    await RecordSecurityEventAsync(
+        storedToken.UserId,
+        storedToken.User.Email,
+        SecurityEventType.RefreshTokenRotated,
+        "Refresh token successfully rotated.",
+        cancellationToken);
+
+    return response;
+}
         public async Task LogoutAsync(RefreshTokenRequest request, CancellationToken cancellationToken){ 
             var tokenHash = HashToken(request.RefreshToken);
 
@@ -231,7 +297,9 @@ IRefreshTokenRepository refreshTokenRepository, INotificationService   notificat
             cancellationToken);
         }
 
-  private async Task<AuthResponse> CreateAuthResponseAsync(ApplicationUser user){ 
+
+
+  private async Task<AuthResponse> CreateAuthResponseAsync(ApplicationUser user,  bool saveChanges = true){ 
         var now = DateTimeOffset.UtcNow;
 
         var accessTokenExpiresAt =
@@ -250,8 +318,11 @@ IRefreshTokenRepository refreshTokenRepository, INotificationService   notificat
             ExpiresAt = now.AddDays(_jwtOptions.RefreshTokenDays)
         };
 
-        await _refreshTokenRepository.AddAsync(refreshTokenEntity);
-        await _refreshTokenRepository.SaveChangesAsync();
+            await _refreshTokenRepository.AddAsync(refreshTokenEntity);
+
+          if (saveChanges){ 
+            await _refreshTokenRepository.SaveChangesAsync();
+        }
 
         return new AuthResponse{ 
             UserId = user.Id,
@@ -359,11 +430,11 @@ public async Task ForgotPasswordAsync(ForgotPasswordRequest request, Cancellatio
 
 public async Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken)
 {
-    var user = await _userManager.FindByEmailAsync(
+    var user = await _userManager.FindByEmailAsync( 
         request.Email.Trim());
 
     if (user == null || !user.IsActive){ 
-        throw new InvalidOperationException(
+        throw new InvalidOperationException( 
             "Código inválido ou expirado.");
     }
 
@@ -379,7 +450,7 @@ public async Task ResetPasswordAsync(ResetPasswordRequest request, CancellationT
     var providedHash = HashPasswordResetCode(request.Code);
 
     var storedHash = Convert.FromHexString(resetCode.CodeHash);
-    var receivedHash = Convert.FromHexString(providedHash);
+    var receivedHash = Convert.FromHexString(providedHash); 
 
     if (!CryptographicOperations.FixedTimeEquals(
         storedHash,
@@ -394,9 +465,7 @@ public async Task ResetPasswordAsync(ResetPasswordRequest request, CancellationT
             "Código inválido ou expirado.");
     }
 
-    // Utilizar Identity internamente para alterar a password.
-    var identityToken =
-        await _userManager.GeneratePasswordResetTokenAsync(user);
+    var identityToken =  await _userManager.GeneratePasswordResetTokenAsync(user);
 
     var result = await _userManager.ResetPasswordAsync(
         user,
@@ -412,8 +481,15 @@ public async Task ResetPasswordAsync(ResetPasswordRequest request, CancellationT
         throw new InvalidOperationException(errors);
     }
 
-    // Marcar o código como utilizado.
+   
     resetCode.UsedAt = DateTimeOffset.UtcNow;
+
+
+await _refreshTokenRepository.RevokeAllActiveByUserIdAsync(
+    user.Id,
+    DateTimeOffset.UtcNow);
+
+await _refreshTokenRepository.SaveChangesAsync();
 
     await _passwordResetCodeRepository.SaveChangesAsync(
         cancellationToken);
