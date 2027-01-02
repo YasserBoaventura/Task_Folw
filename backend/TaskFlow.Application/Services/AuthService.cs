@@ -29,12 +29,11 @@ public sealed class AuthService : IAuthService{
     private readonly ILogger<AuthService> _logger;
      private readonly IPasswordResetCodeRepository _passwordResetCodeRepository;
      private readonly PasswordResetOptions _passwordResetOptions;
-
-     private readonly IActivityLogService _activityLogService; 
  
      private readonly   IEmailConfirmationCodeRepository _emailConfirmationRepository; 
 
      private readonly ISecurityAuditLogService _securityAuditLogService;
+     
 
 public AuthService(UserManager<ApplicationUser> userManager,
 IRefreshTokenRepository refreshTokenRepository, INotificationService   notificationService,
@@ -44,6 +43,7 @@ IRefreshTokenRepository refreshTokenRepository, INotificationService   notificat
     ISecurityAuditLogService securityAuditLogService, 
     IOptions<PasswordResetOptions> passwordResetOptions,
     IOptions<JwtOptions> jwtOptions,
+      ILogger<AuthService> logger, 
     IEmailService emailService){ 
     _userManager = userManager;
     _refreshTokenRepository = refreshTokenRepository;
@@ -52,9 +52,9 @@ IRefreshTokenRepository refreshTokenRepository, INotificationService   notificat
     _passwordResetCodeRepository = passwordResetCodeRepository;
     _emailConfirmationRepository = emailConfirmationRepository;
     _passwordResetOptions = passwordResetOptions.Value;
-    _emailService = emailService;
-    _activityLogService = activityLogService; 
+    _logger = logger; 
     _securityAuditLogService = securityAuditLogService; 
+    _emailService = emailService; 
 }
 
 
@@ -133,7 +133,7 @@ IRefreshTokenRepository refreshTokenRepository, INotificationService   notificat
             user.Id,
             email,
             SecurityEventType.LoginFailed,
-            "Login attempt blocked: account locked out.",
+            "Login attempt blocked: account locked out.", 
             cancellationToken);
 
         throw new UnauthorizedAccessException(
@@ -256,8 +256,9 @@ IRefreshTokenRepository refreshTokenRepository, INotificationService   notificat
     storedToken.RevokedAt = now;
     storedToken.ReplacedByTokenHash = HashToken(response.RefreshToken);
 
-    try
-    {
+    storedToken.Version++;
+    try{
+
         // Guarda a revogação do antigo e a criação do novo na mesma operação.
         await _refreshTokenRepository.SaveChangesAsync();
     }

@@ -4,5 +4,6 @@
     <Project Path="backend/TaskFlow.Application/TaskFlow.Application.csproj" />
     <Project Path="backend/TaskFlow.Domain/TaskFlow.Domain.csproj" />
     <Project Path="backend/TaskFlow.Infrastructure/TaskFlow.Infrastructure.csproj" />
+    <Project Path="backend/TaskFlow.Tests/TaskFlow.Tests.csproj" />
   </Folder>
 </Solution>
