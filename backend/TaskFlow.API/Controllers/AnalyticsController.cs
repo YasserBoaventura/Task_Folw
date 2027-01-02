@@ -30,7 +30,7 @@ public sealed class AnalyticsController : ControllerBase{
             cancellationToken);
 
         return Ok(result);
-    }
+    } 
 
 
     [HttpGet("tasks-distribution")]
@@ -43,7 +43,7 @@ public sealed class AnalyticsController : ControllerBase{
             userId,
             cancellationToken);
 
-        return Ok(result);
+        return Ok(result); 
     }
 
     [HttpGet("productivity")] 
